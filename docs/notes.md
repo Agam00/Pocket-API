@@ -31,6 +31,8 @@
   - [0.20 Deep dive: `"main": "expo-router/entry"`](#020-deep-dive-main-expo-routerentry)
   - [0.21 Resetting the project (blank slate)](#021-resetting-the-project-blank-slate)
   - [0.22 Git & GitHub setup](#022-git--github-setup)
+- [Phase 1 — Static UI & Navigation](#phase-1--static-ui--navigation)
+  - [1.1 Bottom tabs with 4 screens](#11-bottom-tabs-with-4-screens)
 
 ---
 
@@ -1432,6 +1434,187 @@ git commit -m "feat: ..."   # save a snapshot
 git push                    # upload to GitHub
 git log --oneline           # list commits
 ```
+
+---
+
+# Phase 1 — Static UI & Navigation
+
+Goal of this phase: build the app's **screens and UI** (no real networking yet).
+Branch: `feat/phase-1-tabs`
+
+## 1.1 Bottom tabs with 4 screens
+
+### What we built
+
+```
+src/app/
+├── _layout.tsx            ← ROOT: a Stack (holds the tabs, later: modals)
+└── (tabs)/
+    ├── _layout.tsx        ← the bottom tab bar (4 tabs)
+    ├── index.tsx          ← 🚀 Request    →  route "/"
+    ├── collections.tsx    ← 📁 Collections →  route "/collections"
+    ├── history.tsx        ← 🕘 History    →  route "/history"
+    └── settings.tsx       ← ⚙️ Settings   →  route "/settings"
+```
+
+Installed: `@expo/vector-icons` (with `npx expo install`, so the version matches SDK 58). It contains icon sets like **Ionicons** — works in Expo Go, no setup.
+
+### Idea 1 — Navigators inside navigators (Stack → Tabs)
+
+```
+Root Stack                         (src/app/_layout.tsx)
+└── (tabs)  ← one "card" in the stack
+    ├── Request
+    ├── Collections
+    ├── History
+    └── Settings
+(later) ├── Import cURL modal      ← opens ON TOP of the tabs
+        └── Code snippet modal
+```
+
+**Why not just make tabs the root?** Because later we need screens that open **on top of** the tab bar (modals, "edit request" screens). A Stack can push those over the tabs. So: **Stack outside, Tabs inside.** This is the most common layout in real apps.
+
+**Root layout:**
+
+```tsx
+export default function RootLayout() {
+  return (
+    <Stack>
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+    </Stack>
+  );
+}
+```
+
+- `<Stack.Screen name="(tabs)">` → configures the `(tabs)` folder as a screen of the stack.
+- `headerShown: false` → hide the **stack's** header. Otherwise you'd get **two** headers (stack header + tab header) stacked on top of each other.
+
+### Idea 2 — Groups: `(tabs)` folder
+
+A folder name in **parentheses** is a **group**:
+
+- It lets you put screens together and give them **their own `_layout.tsx`** (here: the tab bar).
+- It does **not** appear in the URL. `src/app/(tabs)/history.tsx` is `/history`, not `/tabs/history`.
+
+### Idea 3 — The tab layout
+
+```tsx
+<Tabs
+  screenOptions={{ tabBarActiveTintColor: ACTIVE_COLOR, tabBarInactiveTintColor: INACTIVE_COLOR }}
+>
+  <Tabs.Screen
+    name="index" // ← must match the FILE name: (tabs)/index.tsx
+    options={{
+      title: 'Request', // ← text in the tab bar AND the header
+      tabBarIcon: ({ focused, size }) => (
+        <TabIcon focused={focused} size={size} filled="rocket" outline="rocket-outline" />
+      ),
+    }}
+  />
+  ...
+</Tabs>
+```
+
+| Piece           | Meaning                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------ |
+| `<Tabs>`        | A bottom-tab navigator. Each **file** in the folder becomes a tab.                         |
+| `screenOptions` | Options for **all** tabs (shared colors)                                                   |
+| `<Tabs.Screen>` | Options for **one** tab: its title, icon, order                                            |
+| `name`          | The file name (without `.tsx`). Order of `<Tabs.Screen>` = order in the tab bar            |
+| `title`         | Label under the icon + header title                                                        |
+| `tabBarIcon`    | A **function** that returns the icon. The tab bar calls it with `{ focused, color, size }` |
+
+**Why is `tabBarIcon` a function, not just an icon?** Because the icon must **change** depending on whether the tab is selected (`focused`). The tab bar calls our function again each time selection changes, passing the new `focused` value.
+
+### Idea 4 — A small component: `TabIcon`
+
+```tsx
+const ACTIVE_COLOR = '#208AEF';
+const INACTIVE_COLOR = '#8E8E93';
+
+function TabIcon({ focused, size, filled, outline }: TabIconProps) {
+  return (
+    <Ionicons
+      name={focused ? filled : outline}
+      size={size}
+      color={focused ? ACTIVE_COLOR : INACTIVE_COLOR}
+    />
+  );
+}
+```
+
+- **Props**: data passed into a component, like function arguments. `TabIcon` receives 4 props.
+- **Ternary** `condition ? a : b` → selected tab gets the **filled** blue icon, others the grey **outline**.
+- **Constants** (`ACTIVE_COLOR`) instead of repeating `'#208AEF'` everywhere → change in one place. (These become proper theme tokens in Phase 5.)
+- Icon names: browse at **https://icons.expo.fyi** (filter by Ionicons).
+
+### Idea 5 — TypeScript bits used here
+
+```tsx
+import type { ComponentProps } from 'react';
+type IconName = ComponentProps<typeof Ionicons>['name'];
+```
+
+- `ComponentProps<typeof Ionicons>` = "the type of all props Ionicons accepts".
+- `['name']` = pick just the `name` prop's type → a union of **all valid icon names**.
+- Result: `filled="rokcet"` (typo) is a **type error**. TypeScript protects us.
+- `import type` = import only a type (removed when bundling, no runtime cost).
+
+```tsx
+type TabIconProps = { focused: boolean; size: number; filled: IconName; outline: IconName };
+```
+
+A **type** describing the props object. `{ focused, size, ... }: TabIconProps` = **destructuring**: take these fields out of the props object as separate variables.
+
+### Problems we hit (and the lesson)
+
+1. **TypeScript error: `color` type mismatch.** The tab bar passes `color` as `ColorValue` (can be a string, a number, or a platform color object). Ionicons only accepts a string or platform color → TS refused. **Fix:** choose the color ourselves from `focused`. **Lesson:** strict TypeScript catches mismatches between libraries _before_ they become runtime bugs.
+2. **Lint error: `react/display-name`.** First version used a function that _returned_ an anonymous component (`tabIcon('rocket', ...)`). React DevTools can't show a name for those. **Fix:** a normal named component `TabIcon`. **Lesson:** prefer simple, named components.
+
+### Screens (placeholders for now)
+
+Each tab is a simple screen:
+
+```tsx
+export default function HistoryScreen() {
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>History</Text>
+      <Text style={styles.subtitle}>Every request you send will be listed here.</Text>
+    </View>
+  );
+}
+```
+
+Remember: route files must **`export default`** a component.
+
+### 🎤 Interview-ready
+
+- **"How is navigation structured in your app?"** — "A root Stack from Expo Router that contains a bottom-tab group with four screens. Modals and detail screens are pushed on the root stack so they cover the tab bar. Routes are file-based, so every screen has a URL and supports deep links."
+- **"What's a route group?"** — "A folder in parentheses. It shares a layout between screens without adding a segment to the URL."
+
+### Self-check
+
+<details>
+<summary><b>1. How would you add a 5th tab called "Monitor"?</b></summary>
+
+Create `src/app/(tabs)/monitor.tsx` (default-export a component), then add a `<Tabs.Screen name="monitor" options={{ title: 'Monitor', tabBarIcon: ... }} />` in `(tabs)/_layout.tsx`.
+
+</details>
+
+<details>
+<summary><b>2. Why does the root layout set <code>headerShown: false</code> for <code>(tabs)</code>?</b></summary>
+
+Both the Stack and the Tabs show a header. Hiding the Stack's header for the tabs screen avoids a double header.
+
+</details>
+
+<details>
+<summary><b>3. What URL does <code>src/app/(tabs)/settings.tsx</code> have?</b></summary>
+
+`/settings` — groups in parentheses don't add to the URL.
+
+</details>
 
 ---
 
