@@ -33,6 +33,7 @@
   - [0.22 Git & GitHub setup](#022-git--github-setup)
 - [Phase 1 — Static UI & Navigation](#phase-1--static-ui--navigation)
   - [1.1 Bottom tabs with 4 screens](#11-bottom-tabs-with-4-screens)
+  - [1.2 Reusable UI components + the top of the Request screen](#12-reusable-ui-components--the-top-of-the-request-screen)
 
 ---
 
@@ -1613,6 +1614,245 @@ Both the Stack and the Tabs show a header. Hiding the Stack's header for the tab
 <summary><b>3. What URL does <code>src/app/(tabs)/settings.tsx</code> have?</b></summary>
 
 `/settings` — groups in parentheses don't add to the URL.
+
+</details>
+
+---
+
+## 1.2 Reusable UI components + the top of the Request screen
+
+Branch: `feat/phase-1-ui-components`
+
+### What we built
+
+```
+src/
+├── theme/tokens.ts            ← design tokens (colors, spacing, radius, font sizes)
+├── types/http.ts              ← HttpMethod type + method colors
+├── components/ui/
+│   ├── Button.tsx             ← Send button (primary / secondary)
+│   ├── Input.tsx              ← text field with blue border when focused
+│   ├── Chip.tsx               ← small pill (GET, POST, ...)
+│   └── SegmentedTabs.tsx      ← Params | Headers | Body | Auth switcher
+└── app/(tabs)/index.tsx       ← Request screen now uses all of them
+```
+
+Request screen now looks like:
+
+```
+┌─────────────────────────────────────────┐
+│ (GET) (POST) (PUT) (PATCH) (DELETE) →   │  ← chips, scroll sideways
+│ [ https://api.example.com/users ] [Send]│  ← Input + Button
+│ ┃ Params ┃ Headers ┃ Body ┃ Auth ┃      │  ← SegmentedTabs
+│ ┌ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┐   │
+│   Query params editor goes here.        │  ← changes with the tab
+│ └ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┘   │
+└─────────────────────────────────────────┘
+```
+
+### Idea 1 — Why reusable components?
+
+Instead of styling every button by hand on every screen, we build **one** `Button` and reuse it.
+
+- Change the look once → it changes everywhere.
+- Screens stay short and readable.
+- Accessibility (screen reader labels) is done once, correctly.
+
+Rule from the blueprint: **one component per file, named exports** (`export function Button`), not `export default`. (Route files in `src/app/` are the exception: Expo Router **needs** `export default` there.)
+
+### Idea 2 — Design tokens (`src/theme/tokens.ts`)
+
+```ts
+export const colors = { primary: '#208AEF', border: '#D0D5DD', text: '#101828', ... } as const;
+export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
+export const radius = { sm: 6, md: 10, full: 999 } as const;
+```
+
+- Components write `padding: spacing.md` instead of `padding: 12`.
+- Consistent look: everything uses the same 5 spacing sizes.
+- **`as const`** makes the values read-only and exact (`12`, not just `number`).
+- `radius.full = 999` → so round it becomes a pill shape.
+- Phase 5 adds dark colors with the same names.
+
+### Idea 3 — `useState`: the screen remembers things
+
+```tsx
+const [method, setMethod] = useState<HttpMethod>('GET');
+const [url, setUrl] = useState('');
+const [editorTab, setEditorTab] = useState<EditorTab>('params');
+```
+
+`useState(initial)` returns **two things**:
+
+1. the **current value** (`method`)
+2. a **function to change it** (`setMethod`)
+
+When you call `setMethod('POST')`, React **re-runs** the component function with the new value and updates the screen. You never change the screen directly — you change **state**, and the screen follows.
+
+```
+tap "POST" chip → setMethod('POST') → React re-renders → POST chip now selected
+```
+
+`useState<HttpMethod>(...)` — the `<HttpMethod>` tells TypeScript which values are allowed. `setMethod('BANANA')` → type error.
+
+### Idea 4 — Controlled input
+
+```tsx
+<Input value={url} onChangeText={setUrl} />
+```
+
+- **`value={url}`** → the box always shows what's in state.
+- **`onChangeText={setUrl}`** → every keystroke updates state.
+- State is the single source of truth → we can use `url` anywhere, e.g. `disabled={url.trim() === ''}` (Send is greyed out until you type a URL).
+
+### Idea 5 — Props & "lifting state up"
+
+`Chip` and `SegmentedTabs` **don't keep their own selected state**. The **screen** owns it and passes it down:
+
+```tsx
+<Chip label="POST" selected={method === 'POST'} onPress={() => setMethod('POST')} />
+<SegmentedTabs options={EDITOR_TABS} value={editorTab} onChange={setEditorTab} />
+```
+
+- **Data goes down** as props (`selected`, `value`).
+- **Events go up** as callback props (`onPress`, `onChange`).
+
+This is called **lifting state up**: the state lives in the nearest parent that needs it. Here the screen needs `method` (later, to send the request), so the screen owns it — not the chip.
+
+### Idea 6 — Rendering a list with `.map()` and `key`
+
+```tsx
+{
+  HTTP_METHODS.map((m) => (
+    <Chip
+      key={m}
+      label={m}
+      selected={m === method}
+      color={METHOD_COLORS[m]}
+      onPress={() => setMethod(m)}
+    />
+  ));
+}
+```
+
+- `.map()` turns an array of data into an array of components.
+- **`key`** — a unique, stable id per item. React uses it to know which item is which when the list changes. Use an id (here the method name), **not** the array index if items can be reordered/removed.
+
+### Idea 7 — `Pressable` and the `pressed` state
+
+```tsx
+<Pressable
+  onPress={onPress}
+  style={({ pressed }) => [styles.base, styles.primary, pressed && styles.primaryPressed, disabled && styles.disabled]}
+>
+```
+
+- `Pressable` = the modern way to make anything tappable (newer and more flexible than `TouchableOpacity`).
+- `style` can be a **function** that receives `{ pressed }` → button turns darker while your finger is on it.
+- **Style arrays**: later styles override earlier ones. `false` entries are ignored, so `pressed && styles.x` is a neat way to add a style conditionally.
+
+### Idea 8 — Accessibility (screen readers)
+
+Every pressable has:
+
+```tsx
+accessibilityRole="button"            // "this is a button"
+accessibilityLabel="Send GET request" // what the screen reader says
+accessibilityState={{ disabled }}     // "dimmed" / "selected"
+```
+
+Blind users use **TalkBack** (Android) / **VoiceOver** (iOS), which read these out loud. Blueprint rule: every `Pressable` gets a label and role. It's also how E2E tests (Maestro, Phase 9) find elements.
+
+### Idea 9 — `Input`: wrapping a built-in component
+
+```tsx
+export function Input({ style, onFocus, onBlur, ...rest }: TextInputProps) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <TextInput
+      autoCapitalize="none"
+      autoCorrect={false}
+      {...rest}
+      onFocus={(e) => {
+        setFocused(true);
+        onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        setFocused(false);
+        onBlur?.(e);
+      }}
+      style={[styles.input, focused && styles.focused, style]}
+    />
+  );
+}
+```
+
+- **`TextInputProps`** → our `Input` accepts **every** prop a normal `TextInput` accepts.
+- **`...rest`** (rest/spread) → "take all the other props and pass them through".
+- Own state `focused` → blue border while typing. (Local UI state like this is fine inside the component — nobody else needs it.)
+- `onFocus?.(e)` → **optional chaining call**: call the parent's `onFocus` only if one was given.
+- `autoCapitalize="none"`, `autoCorrect={false}` → URLs and header names must not get auto-capitalised or "corrected".
+- `style` comes **last** in the array, so a screen can override (`style={styles.urlInput}` adds `flex: 1`).
+
+### Idea 10 — Generic component: `SegmentedTabs<T>`
+
+```tsx
+export function SegmentedTabs<T extends string>({ options, value, onChange }: SegmentedTabsProps<T>) { ... }
+```
+
+- `<T extends string>` = "T is some set of strings, decided by whoever uses me".
+- Used with `EDITOR_TABS` → T becomes `'params' | 'headers' | 'body' | 'auth'`.
+- So `onChange` gives back exactly that type, and `setEditorTab` accepts it — no casting.
+- One component works for **any** set of tabs (we'll reuse it for Body | Headers in the response panel).
+
+### Idea 11 — `HttpMethod` type from an array (`src/types/http.ts`)
+
+```ts
+export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
+export type HttpMethod = (typeof HTTP_METHODS)[number];
+```
+
+- The **array** is used at runtime (to draw the chips).
+- The **type** is computed from the array → one list, no duplication.
+- `Record<HttpMethod, string>` for `METHOD_COLORS` → TypeScript errors if a method is missing a color.
+
+### Idea 12 — Layout tricks used
+
+| Code                                  | Effect                                                       |
+| ------------------------------------- | ------------------------------------------------------------ |
+| `urlRow: { flexDirection: 'row' }`    | URL box and Send button side by side                         |
+| `urlInput: { flex: 1 }`               | URL box takes all remaining width; button keeps its own size |
+| `segment: { flex: 1 }`                | each tab gets an equal share                                 |
+| `<ScrollView horizontal>`             | method chips scroll sideways if they don't fit               |
+| `keyboardShouldPersistTaps="handled"` | taps on buttons work even while keyboard is open             |
+| `gap: spacing.md`                     | space between children without margins on each one           |
+
+### 🎤 Interview-ready
+
+- **"Controlled vs uncontrolled input?"** — "Controlled: the value lives in React state and the input shows `value={state}`; every change goes through `onChangeText`. Uncontrolled: the input keeps its own value and you read it when needed. I use controlled inputs so other parts of the UI can react to the value, like disabling Send when the URL is empty."
+- **"What does lifting state up mean?"** — "Moving state to the closest common parent of the components that need it, then passing the value down as props and changes up via callbacks."
+- **"Why `key` in lists?"** — "So React can match items between renders and update only what changed. Keys must be unique and stable — not the index if items move."
+
+### Self-check
+
+<details>
+<summary><b>1. Why doesn't <code>Chip</code> store whether it's selected?</b></summary>
+
+Because only one method can be selected and the screen needs to know which one. If each chip had its own state, they couldn't coordinate. The parent owns `method` and tells each chip `selected={m === method}`.
+
+</details>
+
+<details>
+<summary><b>2. What happens step by step when you type "h" in the URL box?</b></summary>
+
+`onChangeText('h')` → `setUrl('h')` → React re-renders `RequestScreen` with `url = 'h'` → `Input` shows `h`, and `disabled={url.trim() === ''}` is now false so Send becomes active.
+
+</details>
+
+<details>
+<summary><b>3. Why is <code>style</code> last in Input's style array?</b></summary>
+
+Later styles override earlier ones, so a screen can customise the input (e.g. `flex: 1`) without changing the component.
 
 </details>
 
