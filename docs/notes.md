@@ -34,6 +34,7 @@
 - [Phase 1 — Static UI & Navigation](#phase-1--static-ui--navigation)
   - [1.1 Bottom tabs with 4 screens](#11-bottom-tabs-with-4-screens)
   - [1.2 Reusable UI components + the top of the Request screen](#12-reusable-ui-components--the-top-of-the-request-screen)
+  - [1.3 Key-value editor, body editor & the keyboard](#13-key-value-editor-body-editor--the-keyboard)
 
 ---
 
@@ -1853,6 +1854,208 @@ Because only one method can be selected and the screen needs to know which one. 
 <summary><b>3. Why is <code>style</code> last in Input's style array?</b></summary>
 
 Later styles override earlier ones, so a screen can customise the input (e.g. `flex: 1`) without changing the component.
+
+</details>
+
+---
+
+## 1.3 Key-value editor, body editor & the keyboard
+
+Branch: `feat/phase-1-key-value-editor`
+
+### What we built
+
+```
+src/
+├── utils/id.ts                          ← createId(): short random id
+├── types/http.ts                        ← + KeyValue type, createKeyValue(), BodyType
+├── components/request/
+│   ├── KeyValueEditor.tsx               ← rows of [☑] [key] [value] [✕] + "+ Add"
+│   └── BodyEditor.tsx                   ← None | JSON | Text | Form + editor
+├── app/(tabs)/_layout.tsx               ← + tabBarHideOnKeyboard
+└── app/(tabs)/index.tsx                 ← Params / Headers / Body tabs now work
+```
+
+```
+ ┃ Params (2) ┃ Headers ┃ Body ┃ Auth ┃     ← count of rows that will be sent
+ [☑] [ page    ] [ 2      ] [✕]
+ [☐] [ debug   ] [ true   ] [✕]            ← unticked = greyed, won't be sent
+ [         + Add          ]
+```
+
+### Idea 1 — The `KeyValue` data shape
+
+```ts
+export type KeyValue = { id: string; key: string; value: string; enabled: boolean };
+
+export function createKeyValue(): KeyValue {
+  return { id: createId(), key: '', value: '', enabled: true };
+}
+```
+
+- Params, headers and form fields are all the **same shape** → **one** editor component handles all three.
+- **`id`** is used as the React `key`. Why not the array index? If you delete row 1, every row after it shifts index → React would mix up which input is which (text appears in the wrong row, focus jumps). A stable id avoids that.
+- **`enabled`** → like Postman's checkbox: keep a row but don't send it.
+
+### Idea 2 — Immutable updates (THE most important idea here)
+
+In React you **never change state in place**. You build a **new** array/object.
+
+```tsx
+// ❌ WRONG — mutates the existing array. React compares old vs new, sees the SAME array, doesn't re-render.
+rows[0].key = 'page';
+onChange(rows);
+
+// ✅ RIGHT — new array, new object for the changed row.
+onChange(rows.map((row) => (row.id === id ? { ...row, ...changes } : row)));
+```
+
+The 3 patterns you'll use forever:
+
+| Action     | Code                                                    | Why                                              |
+| ---------- | ------------------------------------------------------- | ------------------------------------------------ |
+| **Add**    | `[...rows, newRow]`                                     | copy all rows + the new one at the end           |
+| **Update** | `rows.map(r => r.id === id ? { ...r, ...changes } : r)` | new array; only the matching row is a new object |
+| **Remove** | `rows.filter(r => r.id !== id)`                         | new array without that row                       |
+
+- `...` (**spread**) copies: `[...rows]` copies an array, `{ ...row }` copies an object.
+- `{ ...row, ...changes }` → copy the row, then overwrite with changes. E.g. `{ ...row, enabled: false }`.
+
+**Why React wants this:** React decides whether to re-render by checking if the value is a **different object** (`old !== new`). A fast check — but it only works if you create new objects when something changes.
+
+### Idea 3 — `Partial<Omit<KeyValue, 'id'>>`
+
+```tsx
+function updateRow(id: string, changes: Partial<Omit<KeyValue, 'id'>>) { ... }
+updateRow(row.id, { key: 'page' });
+updateRow(row.id, { enabled: false });
+```
+
+- `Omit<KeyValue, 'id'>` → `{ key, value, enabled }` (you're not allowed to change the id).
+- `Partial<...>` → every field becomes optional, so you can pass just one.
+- One function handles every kind of edit.
+
+### Idea 4 — A "controlled" component with no state
+
+`KeyValueEditor` has **no `useState`**. It receives `rows` and reports changes with `onChange(newRows)`. The **screen** owns the state:
+
+```tsx
+const [params, setParams] = useState<KeyValue[]>([]);
+<KeyValueEditor rows={params} onChange={setParams} />;
+```
+
+Same idea as a controlled `<Input value onChangeText>`, but for a whole list. Benefits:
+
+- The screen can **read** params anywhere (e.g. "Params (2)" count, and in Phase 2 to build the URL).
+- Same component reused for headers and form fields — each with its own state in the screen.
+
+### Idea 5 — Derived values: compute, don't store
+
+```tsx
+function countActive(rows: KeyValue[]) {
+  return rows.filter((row) => row.enabled && row.key.trim() !== '').length;
+}
+// label: withCount('Params', countActive(params))  →  "Params (2)"
+```
+
+We **don't** keep a separate `paramsCount` state. It's calculated from `params` on every render. **Rule:** if something can be calculated from existing state, calculate it — storing it twice means they can get out of sync.
+
+### Idea 6 — Conditional rendering
+
+```tsx
+{rows.length === 0 && <Text>No query params yet.</Text>}           // empty state
+{editorTab === 'params' && <KeyValueEditor ... />}                   // show only the active tab
+{(bodyType === 'json' || bodyType === 'raw') && <Input multiline />}
+```
+
+`condition && <X />` → renders `<X />` only when true.
+⚠️ Careful with numbers: `{rows.length && <X />}` renders a **"0"** on screen when the list is empty! Always compare: `rows.length === 0`, `rows.length > 0`.
+
+**Empty states** — the blueprint rule: an empty list should look intentional ("No query params yet."), not broken.
+
+### Idea 7 — Body editor
+
+- Chips choose the body type: **None / JSON / Text / Form** (`Record<BodyType, string>` maps each type to its label; TypeScript forces a label for every type).
+- **JSON / Text** → multi-line `Input`:
+  - `multiline` → many lines, Enter adds a new line.
+  - `textAlignVertical="top"` → on Android, text starts at the top (default is centered).
+  - Monospace font via `Platform.select({ ios: 'Menlo', default: 'monospace' })` → code-like look.
+- **Form** (`x-www-form-urlencoded`) → reuses `KeyValueEditor`. Reuse paying off already.
+- `flexWrap: 'wrap'` → chips go to the next line if they don't fit.
+
+### Idea 8 — The keyboard problem
+
+**Problem:** On a phone the keyboard slides up and **covers** the inputs at the bottom.
+
+**Why it's tricky now:** Expo apps on Android are **edge-to-edge** (the app draws behind the status bar and navigation bar). In that mode Android **no longer shrinks the screen** when the keyboard opens — the app must handle it.
+
+**Our fix** (recommended by the Expo docs for apps running in Expo Go):
+
+```tsx
+const headerHeight = useHeaderHeight(); // from 'expo-router/react-navigation'
+
+<KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={headerHeight}>
+  <ScrollView keyboardShouldPersistTaps="handled"> ... </ScrollView>
+</KeyboardAvoidingView>;
+```
+
+| Piece                                   | What it does                                                                                                  |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `KeyboardAvoidingView`                  | Listens for the keyboard and changes its own size/padding so content isn't hidden                             |
+| `behavior="padding"`                    | Adds bottom padding = keyboard height. Docs: set it on **both** platforms; `padding` usually works best       |
+| `keyboardVerticalOffset={headerHeight}` | The view sits **below** the header; this tells it how far down it starts, so the math is right                |
+| `ScrollView` inside                     | With the padding added, you can scroll the focused input into view                                            |
+| `keyboardShouldPersistTaps="handled"`   | Tapping a button while the keyboard is open works on the first tap (otherwise first tap only closes keyboard) |
+| `tabBarHideOnKeyboard: true`            | Hides the tab bar while typing, so it doesn't float above the keyboard                                        |
+
+**Alternative (later):** `react-native-keyboard-controller` — more powerful (auto-scrolls to the focused input), but **not included in Expo Go**, needs a development build. We'll consider it when we move to a dev build.
+
+### Idea 9 — Small touches
+
+- **`hitSlop={8}`** on the checkbox and ✕ icons → the tappable area extends 8dp beyond the icon. Small icons are hard to hit with a finger.
+- **`accessibilityRole="checkbox"`** + `accessibilityState={{ checked }}` → screen reader says "checkbox, checked".
+- **Labels per row** (`Key, row 2`) → screen reader users know which row they're in.
+
+### Idea 10 — `createId()`
+
+```ts
+export function createId(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+```
+
+Time (base-36) + a random part → e.g. `"lz4k8f2a-9x1c3"`. Unique enough for list keys. When we save to the database (Phase 4) we may switch to proper UUIDs (`expo-crypto`'s `randomUUID()`).
+
+### Verification note
+
+We checked Metro can bundle the app with `npx expo export --platform android --no-bytecode`. (Without `--no-bytecode`, the extra Hermes bytecode step failed on this PC with `spawn UNKNOWN` — Windows blocked the compiler program. It doesn't affect `npx expo start`.)
+
+### 🎤 Interview-ready
+
+- **"Why shouldn't you mutate state?"** — "React detects changes by reference. If I mutate an array and pass the same reference to setState, React sees no change and skips the render. Creating new arrays/objects with spread, map and filter makes changes detectable and keeps previous state intact."
+- **"Why not use the index as a key?"** — "If items are inserted, removed or reordered, indexes shift and React reuses the wrong component instance — inputs show the wrong text or lose focus. A stable id per item avoids that."
+- **"How do you handle the keyboard covering inputs?"** — "KeyboardAvoidingView with padding behavior and a header offset around a ScrollView, plus keyboardShouldPersistTaps. On Android edge-to-edge the window doesn't resize, so the app must handle it. For complex forms I'd use react-native-keyboard-controller in a dev build."
+
+### Self-check
+
+<details>
+<summary><b>1. Write the code to toggle row "abc" off.</b></summary>
+
+`onChange(rows.map((r) => (r.id === 'abc' ? { ...r, enabled: false } : r)))` — or with our helper: `updateRow('abc', { enabled: false })`.
+
+</details>
+
+<details>
+<summary><b>2. Why does the Params tab label update by itself when you tick a row?</b></summary>
+
+Ticking calls `setParams(newRows)` → the screen re-renders → `countActive(params)` is recalculated during render → the label shows the new number. No extra state needed.
+
+</details>
+
+<details>
+<summary><b>3. What would <code>{rows.length && &lt;List /&gt;}</code> show for an empty list?</b></summary>
+
+The number `0` as text — `0 && x` evaluates to `0`, and React renders numbers. Use `rows.length > 0 && ...`.
 
 </details>
 

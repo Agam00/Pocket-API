@@ -31,6 +31,8 @@ export default function TabsLayout() {
       screenOptions={{
         tabBarActiveTintColor: ACTIVE_COLOR,
         tabBarInactiveTintColor: INACTIVE_COLOR,
+        // Hide the tab bar while the keyboard is open, so it isn't pushed up over the inputs.
+        tabBarHideOnKeyboard: true,
       }}
     >
       <Tabs.Screen
