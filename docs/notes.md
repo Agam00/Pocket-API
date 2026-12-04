@@ -39,6 +39,8 @@
   - [2.0 API styles & data formats (Q&A)](#20-before-we-started-api-styles--data-formats-qa)
   - [2.1 The request engine](#21-the-request-engine-fetch-buildurl-timeout--cancel)
   - [2.2 Response panel + params ↔ URL sync](#22-response-panel--params--url-sync)
+  - [2.3 Unit tests with Jest](#23-unit-tests-with-jest)
+  - [Phase 2 status](#-phase-2-status)
 
 ---
 
@@ -2547,6 +2549,186 @@ The URL bar becomes `api.com/x` (unticked rows aren't in the URL) and the reques
 `ResponsePanel` gets a new `key` for every response, so React creates a fresh instance with fresh state.
 
 </details>
+
+---
+
+## 2.3 Unit tests with Jest
+
+### What we built
+
+```
+src/features/http/
+├── __fixtures__/requests.ts        ← test builders: row(), makeConfig()
+└── __tests__/
+    ├── buildUrl.test.ts            ← 9 tests
+    ├── urlParams.test.ts           ← 12 tests
+    ├── buildRequestInit.test.ts    ← 8 tests
+    └── sendRequest.test.ts         ← 16 tests (fetch is faked)
+```
+
+**45 tests, all passing, in under 1 second.** Run with `npm test` (once) or `npm run test:watch` (re-runs on save).
+
+Setup (from the Expo SDK 58 unit-testing guide):
+
+```bash
+npx expo install jest-expo jest @types/jest -- --dev   # Jest 30 is required for SDK 58
+```
+
+```json
+// package.json
+"scripts": { "test": "jest", "test:watch": "jest --watchAll" },
+"jest": { "preset": "jest-expo" }
+```
+
+```json
+// tsconfig.json → compilerOptions
+"types": ["jest"]   // so TypeScript knows describe/it/expect
+```
+
+> ⚠️ On this PC, `--dev` didn't take effect through `npx expo install` and the packages landed in `dependencies`. Fixed with `npm install -D <same versions>`. **Always check `package.json` after installing.**
+>
+> TypeScript 6 no longer auto-loads every `@types/*` package, which is why `"types": ["jest"]` is needed.
+
+### Idea 1 — Why test? And what to test first
+
+A test is **code that checks your code**. Run it after every change → you instantly know if you broke something.
+
+**Test pyramid:**
+
+```
+        /\        E2E (Maestro)          few, slow, whole app on a device
+       /  \       Component (RNTL)       some, render a component and tap it
+      /____\      Unit (Jest)            many, fast, one function at a time  ← today
+```
+
+We tested **pure logic first** — `buildUrl`, `urlParams`, `buildRequestInit`, `sendRequest`. That's why we kept them in `features/http/` with **no UI code**: a pure function (same input → same output, no screen) is the easiest thing to test.
+
+### Idea 2 — Anatomy of a Jest test
+
+```ts
+describe('buildUrl', () => {
+  // a group
+  it('adds https:// when the scheme is missing', () => {
+    // one test: a sentence
+    expect(buildUrl('api.example.com/users', [])) // actual
+      .toBe('https://api.example.com/users'); // expected
+  });
+});
+```
+
+Pattern: **Arrange → Act → Assert** (set up input → call the function → check the result).
+
+Matchers we used:
+
+| Matcher                                                           | Checks                                                     |
+| ----------------------------------------------------------------- | ---------------------------------------------------------- |
+| `toBe(x)`                                                         | exactly equal (`===`) — strings, numbers                   |
+| `toEqual(obj)`                                                    | same **contents** (deep compare) — objects, arrays         |
+| `toMatchObject(obj)`                                              | contains **at least** these fields                         |
+| `toThrow('msg')` / `toThrow(expect.objectContaining({ kind }))`   | function throws                                            |
+| `rejects.toMatchObject(...)`                                      | Promise rejects with… (`await expect(promise).rejects...`) |
+| `toHaveBeenCalledTimes(1)` / `not.toHaveBeenCalled()`             | a mock was called                                          |
+| `toBeUndefined()`, `toHaveLength(n)`, `toBeGreaterThanOrEqual(n)` | the obvious                                                |
+
+`it.each([...])` runs the same test with a table of inputs (used for `isTextContentType` and GET/HEAD).
+
+### Idea 3 — Mocking `fetch`
+
+We don't want tests to hit the real internet (slow, flaky, needs Wi-Fi). So we **replace `fetch` with a fake**:
+
+```ts
+const fetchMock = jest.fn();
+beforeEach(() => {
+  fetchMock.mockReset(); // clean slate per test
+  globalThis.fetch = fetchMock as unknown as typeof fetch;
+});
+
+fetchMock.mockResolvedValue(fakeResponse(200, '{"id":1}')); // fetch "succeeds"
+fetchMock.mockRejectedValue(new TypeError('Network request failed')); // fetch "fails"
+fetchMock.mock.calls[0]; // what was it called with?
+```
+
+- `jest.fn()` = a fake function that **records its calls** and returns whatever you tell it.
+- `fakeResponse()` builds an object with just what `sendRequest` reads (`status`, `ok`, `headers.get/forEach`, `arrayBuffer`). **Fake only what the code uses.**
+- `beforeEach` / `afterEach` run before/after every test → tests don't leak into each other.
+
+### Idea 4 — Testing timeouts with fake timers
+
+Waiting 30 real seconds in a test? No. **Fake timers** let the test move the clock:
+
+```ts
+jest.useFakeTimers();
+const promise = sendRequest(config, { timeoutMs: 5000 });
+jest.advanceTimersByTime(5000); // "5 seconds pass" instantly
+await expect(promise).rejects.toMatchObject({ kind: 'timeout' });
+```
+
+`hangingFetch` is a fake fetch that **never answers** — it only rejects when its signal is aborted, just like real fetch. That's how we prove the timeout and Cancel paths work.
+
+### Idea 5 — What makes a good test
+
+- **Name = a sentence describing behavior:** "returns a 404 as a normal response, not an error". The test list reads like documentation.
+- **Test behavior, not implementation** — we check _what comes out_, not _which lines ran_.
+- **Cover the edges:** empty input, special characters (`&`, `%`, `é`), disabled rows, GET with a body, lone `%` while typing.
+- **One reason to fail per test** — when it fails, you know exactly what broke.
+- **Builders** (`row()`, `makeConfig()` in `__fixtures__/`) keep tests short: each test only spells out what matters to it.
+
+> Gotcha: jest-expo treats **every file inside `__tests__/`** as a test file, so the helpers had to move to `__fixtures__/`.
+
+### Idea 6 — Prove the tests can fail
+
+A test that can never fail is useless. We **broke the code on purpose** (let GET send a body) → **2 tests failed** → restored → 45 pass. This is a mini version of _mutation testing_.
+
+### 🎤 Interview-ready
+
+- **"How do you test code that calls an API?"** — "Keep the HTTP logic in pure functions and mock fetch with `jest.fn()`, returning fake responses or rejections. Then I test success, HTTP errors, network failures, timeouts (with fake timers) and cancellation."
+- **"Unit vs integration vs E2E?"** — "Unit tests one function in isolation and is fast; integration tests pieces together; E2E drives the real app like a user (Maestro/Detox/Playwright). Many unit, fewer E2E."
+- **"`toBe` vs `toEqual`?"** — "`toBe` is strict identity, `toEqual` compares contents recursively — use it for objects and arrays."
+- **"How do you test a timeout without waiting?"** — "Jest fake timers: `useFakeTimers()` then `advanceTimersByTime()`."
+
+### Self-check
+
+<details>
+<summary><b>1. Why mock fetch instead of calling jsonplaceholder in tests?</b></summary>
+
+Real network calls are slow, flaky (Wi-Fi, server down) and can't easily produce errors like timeouts. Mocks are fast, always give the same result, and can simulate any case.
+
+</details>
+
+<details>
+<summary><b>2. What does <code>fetchMock.mockReset()</code> in <code>beforeEach</code> prevent?</b></summary>
+
+One test's fake responses and recorded calls leaking into the next test. Each test starts clean.
+
+</details>
+
+<details>
+<summary><b>3. <code>expect({ a: 1 }).toBe({ a: 1 })</code> — pass or fail?</b></summary>
+
+Fail. They're two different objects (`===` is false). Use `toEqual`.
+
+</details>
+
+<details>
+<summary><b>4. Which test proves we validate JSON <i>before</i> sending?</b></summary>
+
+"does not call fetch when the input is invalid" — it expects an `invalid-json` rejection **and** `expect(fetchMock).not.toHaveBeenCalled()`.
+
+</details>
+
+---
+
+## ✅ Phase 2 status
+
+| Done when (blueprint)                                       | Status                       |
+| ----------------------------------------------------------- | ---------------------------- |
+| GET, POST, PUT, PATCH, DELETE work against jsonplaceholder  | ✅ tested on phone + in Node |
+| Cancel button actually aborts                               | ✅                           |
+| Timeout shows a friendly error                              | ✅ (unit test; 30 s default) |
+| Invalid JSON body shows a validation error _before_ sending | ✅                           |
+| Unit tests for `buildUrl` and `sendRequest` (mock `fetch`)  | ✅ 45 tests                  |
+
+Not yet: a **timeout setting** in Settings (fixed 30 s for now) and image previews — both later.
 
 ---
 
