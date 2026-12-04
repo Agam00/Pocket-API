@@ -1,0 +1,39 @@
+import type { BodyType, HttpMethod, KeyValue } from '@/types/http';
+
+// Everything the user typed on the Request screen, in one object.
+export type RequestConfig = {
+  method: HttpMethod;
+  url: string;
+  params: KeyValue[];
+  headers: KeyValue[];
+  bodyType: BodyType;
+  body: string;
+  formFields: KeyValue[];
+};
+
+// What we show after a request finishes (any status, including 404 or 500).
+export type HttpResponse = {
+  status: number;
+  statusText: string;
+  ok: boolean; // true for 200–299
+  url: string; // final URL that was called (params included)
+  headers: Record<string, string>;
+  contentType: string;
+  bodyText: string; // empty for binary responses (images, files)
+  isBinary: boolean;
+  durationMs: number;
+  sizeBytes: number;
+};
+
+// The ways a request can fail *without* getting a response from the server.
+export type RequestErrorKind = 'invalid-url' | 'invalid-json' | 'timeout' | 'cancelled' | 'network';
+
+export class RequestError extends Error {
+  readonly kind: RequestErrorKind;
+
+  constructor(kind: RequestErrorKind, message: string) {
+    super(message);
+    this.name = 'RequestError';
+    this.kind = kind;
+  }
+}

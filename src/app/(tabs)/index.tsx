@@ -4,10 +4,14 @@ import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-
 
 import { BodyEditor } from '@/components/request/BodyEditor';
 import { KeyValueEditor } from '@/components/request/KeyValueEditor';
+import { ResponseView } from '@/components/response/ResponseView';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Input } from '@/components/ui/Input';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
+import { activeRows } from '@/features/http/activeRows';
+import { paramsFromUrl, urlWithParams } from '@/features/http/urlParams';
+import { useSendRequest } from '@/features/http/useSendRequest';
 import { colors, fontSize, spacing } from '@/theme/tokens';
 import {
   HTTP_METHODS,
@@ -18,11 +22,6 @@ import {
 } from '@/types/http';
 
 type EditorTab = 'params' | 'headers' | 'body' | 'auth';
-
-// Rows that will actually be sent: ticked and with a key.
-function countActive(rows: KeyValue[]): number {
-  return rows.filter((row) => row.enabled && row.key.trim() !== '').length;
-}
 
 function withCount(label: string, count: number): string {
   return count > 0 ? `${label} (${count})` : label;
@@ -40,9 +39,26 @@ export default function RequestScreen() {
   const [body, setBody] = useState('');
   const [formFields, setFormFields] = useState<KeyValue[]>([]);
 
+  const { send, cancel, loading, response, error } = useSendRequest();
+
+  // Params ↔ URL sync: whichever one the user edits, update the other to match.
+  function handleUrlChange(text: string) {
+    setUrl(text);
+    setParams(paramsFromUrl(text, params));
+  }
+
+  function handleParamsChange(rows: KeyValue[]) {
+    setParams(rows);
+    setUrl(urlWithParams(url, rows));
+  }
+
+  function handleSend() {
+    send({ method, url, params, headers, bodyType, body, formFields });
+  }
+
   const editorTabs: { value: EditorTab; label: string }[] = [
-    { value: 'params', label: withCount('Params', countActive(params)) },
-    { value: 'headers', label: withCount('Headers', countActive(headers)) },
+    { value: 'params', label: withCount('Params', activeRows(params).length) },
+    { value: 'headers', label: withCount('Headers', activeRows(headers).length) },
     { value: 'body', label: 'Body' },
     { value: 'auth', label: 'Auth' },
   ];
@@ -80,19 +96,21 @@ export default function RequestScreen() {
           <Input
             style={styles.urlInput}
             value={url}
-            onChangeText={setUrl}
+            onChangeText={handleUrlChange}
             placeholder="https://api.example.com/users"
             keyboardType="url"
             accessibilityLabel="Request URL"
           />
-          <Button
-            title="Send"
-            onPress={() => {
-              // Sending real requests comes in Phase 2.
-            }}
-            disabled={url.trim() === ''}
-            accessibilityLabel={`Send ${method} request`}
-          />
+          {loading ? (
+            <Button title="Cancel" variant="secondary" onPress={cancel} />
+          ) : (
+            <Button
+              title="Send"
+              onPress={handleSend}
+              disabled={url.trim() === ''}
+              accessibilityLabel={`Send ${method} request`}
+            />
+          )}
         </View>
 
         <SegmentedTabs options={editorTabs} value={editorTab} onChange={setEditorTab} />
@@ -100,7 +118,7 @@ export default function RequestScreen() {
         {editorTab === 'params' && (
           <KeyValueEditor
             rows={params}
-            onChange={setParams}
+            onChange={handleParamsChange}
             keyPlaceholder="Param"
             emptyText="No query params yet."
           />
@@ -113,6 +131,12 @@ export default function RequestScreen() {
             emptyText="No headers yet."
           />
         )}
+        {editorTab === 'body' && (method === 'GET' || method === 'HEAD') && bodyType !== 'none' && (
+          <Text style={styles.warning}>
+            {method} requests can&apos;t have a body, so it won&apos;t be sent. Switch to POST, PUT
+            or PATCH.
+          </Text>
+        )}
         {editorTab === 'body' && (
           <BodyEditor
             bodyType={bodyType}
@@ -124,6 +148,9 @@ export default function RequestScreen() {
           />
         )}
         {editorTab === 'auth' && <Text style={styles.hint}>Auth settings come in Phase 5.</Text>}
+
+        <Text style={styles.sectionTitle}>Response</Text>
+        <ResponseView loading={loading} response={response} error={error} />
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -136,4 +163,11 @@ const styles = StyleSheet.create({
   urlRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
   urlInput: { flex: 1 },
   hint: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'center' },
+  warning: { color: '#B54708', fontSize: fontSize.sm },
+  sectionTitle: {
+    color: colors.text,
+    fontSize: fontSize.lg,
+    fontWeight: '700',
+    marginTop: spacing.md,
+  },
 });

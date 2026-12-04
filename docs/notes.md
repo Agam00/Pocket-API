@@ -35,6 +35,10 @@
   - [1.1 Bottom tabs with 4 screens](#11-bottom-tabs-with-4-screens)
   - [1.2 Reusable UI components + the top of the Request screen](#12-reusable-ui-components--the-top-of-the-request-screen)
   - [1.3 Key-value editor, body editor & the keyboard](#13-key-value-editor-body-editor--the-keyboard)
+- [Phase 2 — The Request Engine](#phase-2--the-request-engine)
+  - [2.0 API styles & data formats (Q&A)](#20-before-we-started-api-styles--data-formats-qa)
+  - [2.1 The request engine](#21-the-request-engine-fetch-buildurl-timeout--cancel)
+  - [2.2 Response panel + params ↔ URL sync](#22-response-panel--params--url-sync)
 
 ---
 
@@ -1958,6 +1962,8 @@ function countActive(rows: KeyValue[]) {
 // label: withCount('Params', countActive(params))  →  "Params (2)"
 ```
 
+> Update (2.1): `countActive` was replaced by the shared `activeRows(rows).length` (now in `src/features/http/activeRows.ts`) — the same filter decides both the counter and what gets sent.
+
 We **don't** keep a separate `paramsCount` state. It's calculated from `params` on every render. **Rule:** if something can be calculated from existing state, calculate it — storing it twice means they can get out of sync.
 
 ### Idea 6 — Conditional rendering
@@ -2056,6 +2062,489 @@ Ticking calls `setParams(newRows)` → the screen re-renders → `countActive(pa
 <summary><b>3. What would <code>{rows.length && &lt;List /&gt;}</code> show for an empty list?</b></summary>
 
 The number `0` as text — `0 && x` evaluates to `0`, and React renders numbers. Use `rows.length > 0 && ...`.
+
+</details>
+
+---
+
+# Phase 2 — The Request Engine
+
+Goal of this phase: the **Send** button really talks to servers. We use the built-in `fetch` — no library.
+
+## 2.0 Before we started: API styles & data formats (Q&A)
+
+Questions you asked before Phase 2, kept here for revision.
+
+### What do we use to send requests?
+
+**`fetch`** — built into React Native. One function handles every method and body type:
+
+```ts
+const response = await fetch(url, {
+  method: 'POST', // the method chip
+  headers: { Authorization: 'Bearer abc' }, // the Headers tab
+  body: '{"name":"Pocket API"}', // the Body tab
+  signal: controller.signal, // lets us cancel / time out
+});
+```
+
+| Thing                            | Tool                                                                     | Phase |
+| -------------------------------- | ------------------------------------------------------------------------ | ----- |
+| REST (GET/POST/PUT/PATCH/DELETE) | `fetch`                                                                  | 2     |
+| GraphQL                          | `fetch` (a POST with `{ query, variables }` JSON)                        | 8     |
+| WebSocket (live two-way)         | built-in `WebSocket`                                                     | 8     |
+| axios / curl                     | **not used to send** — the app only _generates_ snippets in those styles | 7     |
+
+Why not axios? `fetch` is built in (no dependency, works in Expo Go) and teaches real HTTP. Axios hides details.
+
+> **Expo SDK 58 detail:** on Android/iOS, the global `fetch` is actually **`expo/fetch`** — Expo's standards-compliant version (it also supports streaming). You write normal `fetch` code; Expo swaps the engine. Opt out with the env var `EXPO_PUBLIC_USE_RN_FETCH=1`. Expo also installs standard `URL`, `URLSearchParams`, `TextEncoder`/`TextDecoder`.
+
+### Data formats (body formats)
+
+The **body format** is the _shape_ of the data. The **`Content-Type` header** is the _label_ telling the other side which shape it is. Wrong label → many servers reject the request.
+
+| Format              | Example                          | Content-Type                        | In app?                      |
+| ------------------- | -------------------------------- | ----------------------------------- | ---------------------------- |
+| JSON                | `{"name":"Agam"}`                | `application/json`                  | ✅ Body → JSON               |
+| Plain text          | `hello`                          | `text/plain`                        | ✅ Body → Text               |
+| Form URL-encoded    | `name=Agam&age=20`               | `application/x-www-form-urlencoded` | ✅ Body → Form               |
+| Multipart form-data | fields + **files**               | `multipart/form-data`               | 🔜 Phase 7 (uploads)         |
+| XML                 | `<user><name>Agam</name></user>` | `application/xml`                   | ✅ type in Text + set header |
+| GraphQL             | `{"query":"{ users { name } }"}` | `application/json`                  | 🔜 Phase 8                   |
+| Binary              | raw bytes                        | `application/octet-stream`          | ⭐ optional                  |
+| Protobuf (gRPC)     | binary from a `.proto`           | `application/grpc(-web)`            | ⭐ stretch goal              |
+
+Responses also have a `Content-Type`. We use it to decide how to show the body (pretty JSON, raw text, or "binary").
+
+### gRPC (short)
+
+- Google's RPC system: **Protobuf** binary data, a required **`.proto` contract**, **HTTP/2 only**, status sent in **trailers** (headers after the body). Calls feel like functions: `UserService.GetUser({ id: 1 })`.
+- Mostly for **server-to-server** (microservices).
+- Plain `fetch` (browser or React Native) **can't** do real gRPC — it can't read trailers. Workarounds: **gRPC-Web** (needs server support or a proxy like Envoy), **Connect** (`@connectrpc/connect`, works over fetch), or a **native module** (needs a dev build).
+- For us: ⭐ possible stretch goal after Phase 8.
+
+### SOAP (short)
+
+- An **older, strict API style** (2000s), still used by banks, payments, airlines, government.
+- **Always XML**, **always POST**, wrapped in an `<soap:Envelope>`, with a **WSDL** file describing every operation. Headers: `Content-Type: text/xml` + `SOAPAction`.
+- **Our app needs nothing special:** pick POST, add the headers, paste the envelope in Body → Text. Just know what it is for interviews.
+
+|             | REST                 | SOAP              | GraphQL                 | gRPC                |
+| ----------- | -------------------- | ----------------- | ----------------------- | ------------------- |
+| Format      | JSON (usually)       | XML               | JSON                    | Protobuf (binary)   |
+| Methods     | GET/POST/…           | POST only         | POST (usually)          | function calls      |
+| Contract    | optional (OpenAPI)   | required (WSDL)   | schema                  | required (`.proto`) |
+| Typical use | public & mobile APIs | enterprise/legacy | flexible client queries | microservices       |
+
+---
+
+## 2.1 The request engine: `fetch`, `buildUrl`, timeout & cancel
+
+### What we built
+
+```
+src/
+├── features/http/
+│   ├── types.ts             ← RequestConfig, HttpResponse, RequestError
+│   ├── buildUrl.ts          ← URL + enabled params → final URL
+│   ├── buildRequestInit.ts  ← headers + body (+ auto Content-Type, JSON check)
+│   ├── sendRequest.ts       ← the engine: fetch + timeout + cancel + measure
+│   └── useSendRequest.ts    ← custom hook: { send, cancel, loading, response, error }
+├── components/response/
+│   └── ResponseView.tsx     ← spinner / error card / status + time + size + body
+└── utils/format.ts          ← formatBytes (2.0 KB), formatDuration (246 ms)
+```
+
+On the Request screen: **Send** now sends; while loading it becomes **Cancel**; the response appears below.
+
+Why a `features/http/` folder? Everything about "doing HTTP" lives together, and **none of it imports React Native UI** — so it's easy to unit test (Phase 2 tests) and reuse.
+
+### The journey of one request
+
+```
+Tap Send
+  → handleSend() collects the screen state into a RequestConfig
+  → useSendRequest.send(config)        sets loading = true
+      → sendRequest(config)
+          1. buildUrl()          "api.com/users" + [page=2] → "https://api.com/users?page=2"
+          2. buildRequestInit()  headers + body, adds Content-Type, checks JSON
+          3. fetch(url, {...})   ← the only line that touches the network
+          4. read body bytes → size, text
+          5. return HttpResponse   (or throw a RequestError)
+  → hook stores response or error, loading = false
+  → ResponseView re-renders with the result
+```
+
+### Idea 1 — HTTP in 60 seconds
+
+A **request** = method + URL + headers + (optional) body. A **response** = status code + headers + body.
+
+| Status     | Meaning                             | Examples                                                                               |
+| ---------- | ----------------------------------- | -------------------------------------------------------------------------------------- |
+| **2xx** ✅ | success                             | 200 OK, 201 Created, 204 No Content                                                    |
+| **3xx** ↪️ | redirect (fetch follows it for you) | 301, 302, 304 Not Modified                                                             |
+| **4xx** ⚠️ | **you** made a mistake              | 400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found, 429 Too Many Requests |
+| **5xx** 🔥 | **the server** broke                | 500 Internal Server Error, 502 Bad Gateway, 503 Unavailable                            |
+
+Our badge colors: 2xx green, 3xx blue, 4xx orange, 5xx red.
+
+Methods: **GET** read · **POST** create · **PUT** replace · **PATCH** change part · **DELETE** remove · **HEAD** like GET but headers only · **OPTIONS** "what's allowed here?".
+
+### Idea 2 — `async` / `await` and Promises
+
+A **Promise** is an "I'll give you the answer later" ticket. Network calls take time, so `fetch` returns a Promise.
+
+```ts
+async function load() {
+  const response = await fetch(url); // pause here until the server answers (app stays responsive)
+  const text = await response.text(); // reading the body is ALSO async
+}
+```
+
+- `async` marks a function that can `await`. It always returns a Promise.
+- `await` waits for a Promise. If it **rejects**, `await` **throws** → catch it with `try/catch`.
+- `try { } catch { } finally { }` — `finally` runs **no matter what** (we use it to clear the timer).
+
+### Idea 3 — ⭐ `fetch` does NOT throw on 404 or 500
+
+The #1 fetch gotcha (common interview question).
+
+| Situation                        | What fetch does                                  |
+| -------------------------------- | ------------------------------------------------ |
+| Server answers 200               | resolves ✅                                      |
+| Server answers **404 / 500**     | **still resolves** ✅ — `response.ok` is `false` |
+| No internet, bad domain, aborted | **rejects** ❌ (throws)                          |
+
+Why? From fetch's point of view, a 404 is a **successful conversation** — the server answered. It only fails when there's **no answer at all**. So you must check `response.ok` (true for 200–299) or `response.status` yourself.
+
+For an API client, this is perfect: we **show every status** as a normal response. Only "no response" cases become errors.
+
+### Idea 4 — Two kinds of failure → `RequestError`
+
+```ts
+type RequestErrorKind = 'invalid-url' | 'invalid-json' | 'timeout' | 'cancelled' | 'network';
+```
+
+| Kind           | When                                    | Before or after sending?                                |
+| -------------- | --------------------------------------- | ------------------------------------------------------- |
+| `invalid-url`  | URL empty / not parseable / not http(s) | before                                                  |
+| `invalid-json` | Body → JSON has a typo                  | before (blueprint: "validation error _before_ sending") |
+| `timeout`      | no answer in 30 s                       | after                                                   |
+| `cancelled`    | user tapped Cancel                      | after                                                   |
+| `network`      | no internet, DNS fail, SSL problem      | after                                                   |
+
+A custom error class (`class RequestError extends Error`) adds a `kind`, so the UI can show a nice title for each (`ERROR_TITLES[error.kind]`).
+
+### Idea 5 — `buildUrl` with `URL` and `URLSearchParams`
+
+```ts
+const url = new URL('https://api.com/search');
+url.searchParams.append('q', 'a b&c');
+url.toString(); // "https://api.com/search?q=a+b%26c"
+```
+
+- **Never glue query strings by hand** (`url + '?q=' + text`). Special characters (`&`, `=`, space, `#`) would break the URL. `searchParams` **encodes** them for you.
+- We add `https://` if the user typed just `api.com` (like a browser).
+- Only **enabled rows with a key** are added (`activeRows()` — now shared by the screen's "Params (2)" counter too).
+- `new URL('nonsense')` throws → we turn it into a friendly `invalid-url` error.
+
+### Idea 6 — Headers & automatic `Content-Type`
+
+```ts
+if (body !== undefined && !userSetContentType) {
+  headers['Content-Type'] = {
+    json: 'application/json',
+    raw: 'text/plain',
+    'form-urlencoded': 'application/x-www-form-urlencoded',
+  }[bodyType];
+}
+```
+
+- Header names are **case-insensitive** (`content-type` = `Content-Type`), so we compare lowercase.
+- The user's own header **wins** — e.g. for XML they set `Content-Type: application/xml` with the Text body.
+
+### Idea 7 — Building the body
+
+| Body type | What we send                                                   |
+| --------- | -------------------------------------------------------------- |
+| None      | nothing                                                        |
+| JSON      | the text as typed, after `JSON.parse` checks it's valid        |
+| Text      | the text as typed                                              |
+| Form      | `URLSearchParams` from the rows → `name=Pocket+API&city=Delhi` |
+
+**GET and HEAD never send a body** — `fetch` throws `"Body not allowed for GET or HEAD"`. We silently leave it out. (Switch the method to POST to send it.)
+
+### Idea 8 — Timeout & cancel with `AbortController`
+
+```ts
+const controller = new AbortController();
+fetch(url, { signal: controller.signal }); // fetch listens to the signal
+controller.abort(); // → fetch stops and rejects
+```
+
+Think of it as a **remote control with one button: stop**. `controller` is the remote, `signal` is the receiver you plug into fetch.
+
+We use **one** controller for two reasons to stop:
+
+```ts
+const timer = setTimeout(() => {
+  timedOut = true;
+  controller.abort();
+}, 30_000); // timeout
+signal?.addEventListener('abort', () => controller.abort()); // Cancel button
+```
+
+After the abort, `catch` checks **why**: `timedOut` → "timeout"; else `controller.signal.aborted` → "cancelled"; else → "network". (We check our own flags instead of `error.name === 'AbortError'`, because different fetch implementations name abort errors differently.)
+
+`finally` always runs `clearTimeout(timer)` — otherwise a finished request's timer would still fire later.
+
+### Idea 9 — Measuring time and size
+
+```ts
+const start = performance.now(); // high-precision clock in ms
+// ... fetch + read body ...
+const durationMs = performance.now() - start;
+const buffer = await response.arrayBuffer(); // raw bytes
+buffer.byteLength; // exact size in bytes
+new TextDecoder().decode(buffer); // bytes → text (UTF-8)
+```
+
+- `performance.now()` is better than `Date.now()` for measuring: more precise and never jumps if the phone's clock changes.
+- We read **bytes** first so the size is exact (a string's `.length` counts characters, not bytes — "é" is 1 character but 2 bytes).
+- Binary types (images, PDFs) aren't decoded — we just show "Binary response, 12.3 KB". (`isTextContentType()` decides.)
+- Response headers: `response.headers.forEach((value, name) => ...)` → a plain object.
+
+### Idea 10 — A custom hook: `useSendRequest()`
+
+A **custom hook** is just a function whose name starts with `use` and that calls other hooks. It moves logic **out of the screen**:
+
+```tsx
+const { send, cancel, loading, response, error } = useSendRequest();
+```
+
+The screen doesn't care about controllers or try/catch — it just calls `send()` and shows the state.
+
+Inside:
+
+- `useState` × 3 → `loading`, `response`, `error` (changing them redraws the screen).
+- **`useRef`** → holds the current `AbortController`. A ref is a **box that survives re-renders but doesn't cause one** when you change it. Perfect for "behind the scenes" values like controllers and timers.
+- **`useEffect` cleanup** → `return () => controllerRef.current?.abort()` runs when the screen **unmounts**, so a request never keeps running for a screen that's gone.
+- **Race protection:** tapping Send twice aborts the first request; `if (controllerRef.current === controller)` makes sure only the **latest** request updates the state. An old, slow response can't overwrite a newer one.
+
+| Hook        | Use for                                                              | Changing it re-renders? |
+| ----------- | -------------------------------------------------------------------- | ----------------------- |
+| `useState`  | values shown on screen                                               | ✅ yes                  |
+| `useRef`    | values kept behind the scenes (controllers, timers, previous values) | ❌ no                   |
+| `useEffect` | syncing with the outside world + cleanup                             | —                       |
+
+### Idea 11 — `ResponseView`: 4 states of async UI
+
+Every async screen has the same 4 states — design all of them:
+
+1. **Idle** → "Send a request to see the response."
+2. **Loading** → `ActivityIndicator` spinner + Send becomes **Cancel**
+3. **Error** → red card with title + message (`accessibilityRole="alert"` so screen readers announce it)
+4. **Success** → status badge, time, size, body (JSON pretty-printed with `JSON.stringify(data, null, 2)`, `selectable` so you can copy)
+
+Huge bodies are cut at 50,000 characters — a giant `<Text>` would freeze the UI. (A virtualized viewer can come later.)
+
+### Verification
+
+Tested the engine against real servers (in Node, which has the same `fetch`/`URL`/`AbortController`):
+
+```
+GET 200 · PUT 200 · PATCH 200 · DELETE 200   (jsonplaceholder.typicode.com/posts/1)
+POST /posts/1 → 404, ok=false   (correct! POST goes to /posts) → shown as a response, not an error
+Form → httpbin.org/post received {"name": "Pocket API"}
+bad JSON → invalid-json · bad URL → invalid-url · 1 s timeout → timeout · bad domain → network · abort → cancelled
+```
+
+Plus `tsc`, `expo lint`, Prettier and an Android bundle all pass.
+
+### 🎤 Interview-ready
+
+- **"Does fetch throw on a 404?"** — "No. fetch only rejects on network failure or abort. HTTP errors resolve normally with `response.ok === false`, so you check `ok` or `status` yourself."
+- **"How do you cancel or time out a fetch?"** — "Pass an AbortController's signal to fetch and call `abort()`. For a timeout, call abort from a setTimeout, and clear the timer in `finally`."
+- **"useRef vs useState?"** — "useState triggers a re-render and is for values you display. useRef persists across renders without re-rendering — for things like an AbortController, timers or DOM/component refs."
+- **"How do you avoid race conditions with multiple requests?"** — "Abort the previous request and only apply results if they belong to the latest request — I compare the controller stored in a ref."
+- **"Why use URLSearchParams?"** — "It handles percent-encoding of special characters, so query strings can't break."
+
+### Self-check
+
+<details>
+<summary><b>1. A server returns 500. Does our code go into <code>catch</code>?</b></summary>
+
+No. fetch resolves, we return an `HttpResponse` with `status: 500, ok: false`, and the UI shows a red 500 badge. `catch` is only for no-response cases.
+
+</details>
+
+<details>
+<summary><b>2. Why is the controller stored in <code>useRef</code> and not <code>useState</code>?</b></summary>
+
+It's never displayed, and changing it shouldn't redraw the screen. A ref keeps it between renders so `cancel()` can reach the same controller that `send()` created.
+
+</details>
+
+<details>
+<summary><b>3. What does <code>url.searchParams.append('q', 'a&b')</code> produce?</b></summary>
+
+`?q=a%26b` — the `&` is encoded so it isn't read as a separator between two params.
+
+</details>
+
+<details>
+<summary><b>4. You set Body → JSON with text, but the method is GET. What's sent?</b></summary>
+
+No body — fetch doesn't allow a body on GET/HEAD, so `buildRequestInit` leaves it out (and doesn't add Content-Type).
+
+</details>
+
+<details>
+<summary><b>5. Why do we need <code>finally { clearTimeout(timer) }</code>?</b></summary>
+
+Without it, the 30-second timer keeps running after a fast request finishes and would later call `abort()` for nothing. `finally` runs on success and on failure.
+
+</details>
+
+---
+
+## 2.2 Response panel + params ↔ URL sync
+
+### What we built
+
+```
+src/features/http/
+  activeRows.ts     ← moved here (shared by buildUrl, buildRequestInit, urlParams, screen)
+  urlParams.ts      ← splitUrl, parseQuery, paramsFromUrl, urlWithParams
+src/components/response/ResponseView.tsx
+                    ← now: status · time · size · Copy, final URL, Body | Headers (n) tabs
+```
+
+- Type `?page=2&q=hi` in the URL → **Params tab fills itself**. Edit/tick/delete a row → **URL updates itself**. (Postman does this.)
+- Response has **Body** and **Headers** tabs, and a **Copy** button (copies whatever tab is open → shows "Copied ✓" for 1.5 s).
+- Body tab on GET/HEAD shows an orange warning that the body won't be sent.
+- New package: **`expo-clipboard`** (installed with `npx expo install` → SDK-matched version; included in Expo Go).
+
+### Idea 1 — Two-way sync: "one change, update the other"
+
+Two pieces of state describe the same thing (the URL's query and the Params rows). Rule: **every edit goes through a handler that updates both**.
+
+```tsx
+function handleUrlChange(text: string) {
+  setUrl(text);
+  setParams(paramsFromUrl(text, params)); // URL → rows
+}
+
+function handleParamsChange(rows: KeyValue[]) {
+  setParams(rows);
+  setUrl(urlWithParams(url, rows)); // rows → URL
+}
+```
+
+No `useEffect` needed! A common beginner mistake is `useEffect(() => setParams(...), [url])` + `useEffect(() => setUrl(...), [params])` → the two effects trigger each other in a **loop**, and the screen renders extra times. **Update related state together, inside the event handler.**
+
+> React rule of thumb: _"If you can calculate it during render or update it in the event handler, you don't need an effect."_ Effects are for syncing with things **outside** React (network, timers, subscriptions).
+
+### Idea 2 — The pieces of a URL
+
+```
+https://api.com/users?page=2&q=hi#top
+└──── base ─────────┘└── query ──┘└hash┘
+```
+
+`splitUrl()` cuts it with plain string methods (`indexOf`, `slice`) — the URL bar can contain half-typed text that `new URL()` would reject, so we can't rely on it while the user types.
+
+- **Query** = `key=value` pairs joined by `&`.
+- **Hash** (`#top`) = for the browser only. **It's never sent to the server**, so `buildUrl` drops it.
+
+### Idea 3 — Encoding: readable in the app, safe on the network
+
+| Where                       | Example value `x y&z`                                                   |
+| --------------------------- | ----------------------------------------------------------------------- |
+| Params row                  | `x y&z` (readable)                                                      |
+| URL bar                     | `q=x y%26z` — only the 5 "dangerous" characters `% & = # +` are escaped |
+| Sent to server (`buildUrl`) | `q=x+y%26z` — fully encoded by `URLSearchParams`                        |
+
+Why escape `&` in the URL bar? Otherwise `q=x y&z` would be read back as **two** params (`q=x y` and `z`). Escaping keeps the round trip exact: rows → URL → rows gives the same rows.
+
+`decodeURIComponent('%')` throws (a lone `%` is invalid). While typing, that happens — so `decodePart` catches it and keeps the text as typed.
+
+### Idea 4 — One source of truth when sending
+
+The query is now in **two** places (URL bar and rows). If `buildUrl` used both, params would be sent **twice**. So `buildUrl` **drops the URL's `?...`** and rebuilds it from the rows. Since they're always in sync, nothing is lost — and unticked rows are correctly left out.
+
+### Idea 5 — Keeping ids stable
+
+When the URL changes, `paramsFromUrl` **reuses the existing row ids by position**:
+
+```ts
+...(enabledRows[index] ?? createKeyValue()), key: pair.key, value: pair.value
+```
+
+Same id → same React `key` → React keeps the **same input** on screen. New ids every keystroke would remount the rows (flicker, lost focus). Unticked rows aren't in the URL, so they're kept and added at the end.
+
+### Idea 6 — A child component with its own state + the `key` reset trick
+
+`ResponseView` now renders `<ResponsePanel key={...} response={response} />`. The panel has its own state (`tab`, `copied`).
+
+**Changing a component's `key` makes React throw it away and create a new one** — so every new response starts on the Body tab with "Copy" (not "Copied ✓"). This is the official way to **reset state when a prop changes** (instead of a `useEffect` that resets it).
+
+### Idea 7 — Copy to clipboard (`expo-clipboard`)
+
+```ts
+import * as Clipboard from 'expo-clipboard';
+await Clipboard.setStringAsync(text); // async: talks to the native clipboard
+```
+
+Feedback pattern: set `copied = true`, start a 1.5 s timer to set it back. The timer lives in a **`useRef`** (behind-the-scenes value), and a `useEffect` cleanup clears it if the panel disappears — no "set state after unmount" leftovers.
+
+### Idea 8 — Rendering an object as a list
+
+```ts
+const headerEntries = Object.entries(response.headers); // [['content-type', 'application/json'], ...]
+headerEntries.map(([name, value]) => <View key={name}>...</View>);
+```
+
+`Object.entries` turns an object into `[key, value]` pairs so you can `.map()` it. Header names are unique, so the name is a fine `key`.
+
+### Verification
+
+Node round-trip tests: `?page=2&q=a%26b&flag` → 3 rows; editing keeps ids; value `x y&z=1+2%` → URL `q=x y%26z%3D1%2B2%25` → back to the same rows → sent as `q=x+y%26z%3D1%2B2%25`; unticked row left out; `#top` kept in the bar but not sent. Plus `tsc`, lint, Prettier, Android bundle ✅.
+
+### 🎤 Interview-ready
+
+- **"How do you keep two pieces of state in sync?"** — "Prefer deriving one from the other. If both must be editable, update both in the same event handler — not with chained useEffects, which cause extra renders or loops."
+- **"How do you reset a component's state when a prop changes?"** — "Give it a `key` based on that prop. A new key remounts the component with fresh state."
+- **"What's the difference between `encodeURIComponent` and `URLSearchParams`?"** — "Both percent-encode, but URLSearchParams uses form encoding (space → `+`) and builds the whole `a=1&b=2` string for you."
+- **"Is the URL hash sent to the server?"** — "No, the fragment stays in the client."
+
+### Self-check
+
+<details>
+<summary><b>1. Why not use two <code>useEffect</code>s to sync URL and params?</b></summary>
+
+Effect A (on url) sets params → effect B (on params) sets url → effect A runs again… extra renders and possible infinite loops. Updating both in the event handler is simpler and runs once.
+
+</details>
+
+<details>
+<summary><b>2. A row has value <code>a&b</code>. What does the URL bar show, and why?</b></summary>
+
+`a%26b`. A raw `&` would split it into two params when the URL is read back.
+
+</details>
+
+<details>
+<summary><b>3. URL bar is <code>api.com/x?a=1</code> and you untick row <code>a</code>. What's sent?</b></summary>
+
+The URL bar becomes `api.com/x` (unticked rows aren't in the URL) and the request goes to `https://api.com/x` — no `a`.
+
+</details>
+
+<details>
+<summary><b>4. How does the response panel go back to the Body tab on each new response?</b></summary>
+
+`ResponsePanel` gets a new `key` for every response, so React creates a fresh instance with fresh state.
 
 </details>
 
