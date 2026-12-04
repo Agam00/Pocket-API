@@ -41,6 +41,8 @@
   - [2.2 Response panel + params ↔ URL sync](#22-response-panel--params--url-sync)
   - [2.3 Unit tests with Jest](#23-unit-tests-with-jest)
   - [Phase 2 status](#-phase-2-status)
+- [Phase 3 — State Management](#phase-3--state-management)
+  - [3.1 Zustand: a global request store](#31-zustand-a-global-request-store)
 
 ---
 
@@ -2729,6 +2731,184 @@ Fail. They're two different objects (`===` is false). Use `toEqual`.
 | Unit tests for `buildUrl` and `sendRequest` (mock `fetch`)  | ✅ 45 tests                  |
 
 Not yet: a **timeout setting** in Settings (fixed 30 s for now) and image previews — both later.
+
+---
+
+# Phase 3 — State Management
+
+Goal: the request you're editing lives in **global state**, so any screen can read it or replace it (History and Collections need this in Phase 4).
+
+## 3.1 Zustand: a global request store
+
+### What we built
+
+```
+src/store/
+├── requestStore.ts      ← the open request + actions (setUrl, setParams, loadRequest, reset…)
+├── settingsStore.ts     ← timeoutMs (10 / 30 / 60 s), chosen on the Settings tab
+└── __tests__/requestStore.test.ts   ← 6 tests (51 total now)
+src/components/request/
+├── RequestBar.tsx       ← method chips + URL + Send/Cancel
+└── RequestEditor.tsx    ← Params | Headers | Body | Auth (ParamsPanel, HeadersPanel, BodyPanel)
+src/app/(tabs)/index.tsx ← now tiny: puts the pieces together and sends
+src/app/(tabs)/settings.tsx ← Request timeout chips
+```
+
+New package: **`zustand`** (v5, pure JavaScript, so it works in Expo Go).
+
+### Idea 1 — Local vs global state
+
+| Local state (`useState`)                                   | Global state (store)                                 |
+| ---------------------------------------------------------- | ---------------------------------------------------- |
+| Lives **inside one component**                             | Lives **outside** all components                     |
+| Gone when the component unmounts                           | Survives while the app runs                          |
+| Only that component (and children via props) can use it    | **Any** component, on any screen, can read/change it |
+| Example: which editor tab is open, "Copied ✓", input focus | Example: the open request, settings, logged-in user  |
+
+**Rule:** start local. Move to global **only when you feel the pain**: two distant screens need the same data, or you'd pass props through many layers ("prop drilling").
+
+Our pain: **History** (another tab) must be able to say "load this request into the Request tab". With `useState` inside the Request screen, other screens can't reach it.
+
+What stayed local: the editor tab (`useState` in `RequestEditor`), the response and loading (`useSendRequest` in the screen), "Copied ✓" in the response panel.
+
+### Idea 2 — A Zustand store in 10 lines
+
+```ts
+import { create } from 'zustand';
+
+type CounterState = { count: number; increment: () => void };
+
+export const useCounterStore = create<CounterState>()((set) => ({
+  count: 0, // data
+  increment: () => set((state) => ({ count: state.count + 1 })), // action
+}));
+```
+
+- `create` returns a **hook** (`useCounterStore`).
+- `set({ ... })` **merges** the new values into the state (like a shallow `setState`).
+- `set((state) => ({ ... }))` when the new value depends on the old one.
+- Data and the functions that change it live **together** in the store.
+
+Our `requestStore` = all fields of a `RequestConfig` + actions. The **params ↔ URL sync moved into the store**:
+
+```ts
+setUrl: (url) => set((state) => ({ url, params: paramsFromUrl(url, state.params) })),
+setParams: (params) => set((state) => ({ params, url: urlWithParams(state.url, params) })),
+```
+
+Now _any_ screen that changes the URL gets the sync for free.
+
+### Idea 3 — Selectors: only re-render for what you use
+
+```ts
+const url = useRequestStore((state) => state.url); // ✅ re-renders only when url changes
+const everything = useRequestStore(); // ❌ re-renders on ANY change in the store
+```
+
+A **selector** is a small function that picks a piece of the state. Zustand compares the selector's result with the previous one (`Object.is`). **Same result → no re-render.**
+
+That's why we split the screen into components that each select only what they show:
+
+| Component       | Selects                            | Re-renders when…                    |
+| --------------- | ---------------------------------- | ----------------------------------- |
+| `RequestBar`    | method, url                        | you change the method or URL        |
+| `RequestEditor` | **counts** of params/headers       | the _number_ of active rows changes |
+| `ParamsPanel`   | params                             | params change                       |
+| `HeadersPanel`  | headers                            | headers change                      |
+| `BodyPanel`     | method, bodyType, body, formFields | body stuff changes                  |
+| `RequestScreen` | nothing from the store             | never because of typing             |
+
+Selectors can **compute**: `useRequestStore((s) => activeRows(s.params).length)` returns a number → typing a header _value_ doesn't change the count → no re-render.
+
+⚠️ **Gotcha:** a selector that builds a **new object/array every time** — `useRequestStore((s) => ({ url: s.url, method: s.method }))` — returns a different object on every check, so Zustand v5 thinks it changed **every time** (and can loop). Either select fields one by one (what we did), or wrap with `useShallow` from `zustand/react/shallow`.
+
+### Idea 4 — `getState()`: read without subscribing
+
+```ts
+function handleSend() {
+  send(getRequestSnapshot(), { timeoutMs: useSettingsStore.getState().timeoutMs });
+}
+```
+
+Inside an **event handler** you just need the current value **once**, at the moment of the tap. `useStore.getState()` reads it **without subscribing** → the Request screen never re-renders while you type. Rule:
+
+- Value shown on screen → **selector hook** (`useStore((s) => s.x)`)
+- Value needed only inside a function (send, save) → **`getState()`**
+
+`getRequestSnapshot()` copies just the data fields — no action functions — so it's safe to send or save to the database later.
+
+### Idea 5 — Stores are easy to test
+
+A Zustand store is plain JavaScript. Tests call actions and read results — no rendering:
+
+```ts
+useRequestStore.getState().setUrl('api.com/x?a=1&a=2');
+expect(useRequestStore.getState().params.map((r) => [r.key, r.value])).toEqual([
+  ['a', '1'],
+  ['a', '2'],
+]);
+```
+
+`beforeEach(() => store().reset())` — the store is global, so each test resets it (otherwise one test's state leaks into the next).
+
+### Idea 6 — Component splitting
+
+`index.tsx` went from ~170 lines to ~50. Each piece has **one job**: `RequestBar` (what & where), `RequestEditor` (details), `ResponseView` (result). Smaller components = easier to read, test, and re-render less.
+
+### Idea 7 — What about React Hook Form + Zod? (blueprint item — skipped on purpose)
+
+The blueprint suggests refactoring the editor to **React Hook Form + Zod**. We skipped it:
+
+- RHF shines for **submit-style forms** (sign-up, checkout) with field validation and error messages.
+- Our editor is a **live document** that other screens load and replace, and validation already happens at send time (`buildUrl`, JSON check) with friendly errors.
+- Adding RHF would mean two sources of truth (form state + store).
+
+**Know it for interviews:** RHF keeps inputs _uncontrolled_ (fewer re-renders) and Zod describes data shapes and validates them (`z.object({ url: z.string().url() })`). We may use Zod later to validate **imported** data (cURL/Postman import).
+
+### Idea 8 — Seeing re-renders yourself (React DevTools)
+
+1. `npx expo start`, open the app, press **`j`** in the terminal → React DevTools opens.
+2. Settings (gear) → **"Highlight updates when components render."**
+3. Type in the URL → only `RequestBar` (and params) flash, not the whole screen.
+
+Also: this project has the **React Compiler** enabled — it auto-memoizes components, so a parent re-render doesn't re-render children whose props didn't change. Selectors + compiler together keep typing smooth.
+
+### 🎤 Interview-ready
+
+- **"When do you use global state?"** — "When several distant components or screens need the same data, or to avoid prop drilling. UI-only state like an open tab stays local."
+- **"Why Zustand over Redux or Context?"** — "Tiny API, no providers or boilerplate, and selector-based subscriptions so components re-render only for the data they use. Context re-renders every consumer when its value changes. Redux Toolkit is great for big teams but heavier."
+- **"How do you prevent unnecessary re-renders with Zustand?"** — "Select the smallest piece of state, return primitives or use `useShallow` for objects, and use `getState()` inside event handlers."
+- **"Context vs Zustand?"** — "Context is for rarely-changing values like theme or locale (and dependency injection). For frequently changing app state, a store with selectors scales better."
+
+### Self-check
+
+<details>
+<summary><b>1. Should "which editor tab is open" be in the global store? Why?</b></summary>
+
+No. Only `RequestEditor` uses it, and it's pure UI. Keep it local with `useState`.
+
+</details>
+
+<details>
+<summary><b>2. Why does <code>handleSend</code> use <code>getState()</code> instead of a selector?</b></summary>
+
+It only needs the values once, at the moment of the tap. A selector would subscribe the screen and re-render it on every keystroke for nothing.
+
+</details>
+
+<details>
+<summary><b>3. What's wrong with <code>useRequestStore((s) => ({ url: s.url }))</code>?</b></summary>
+
+It returns a new object every time, so Zustand thinks the value always changed → re-renders (or loops). Select `s.url` directly, or use `useShallow`.
+
+</details>
+
+<details>
+<summary><b>4. You type a header value. Which components re-render?</b></summary>
+
+`HeadersPanel` (its rows changed). Not `RequestBar`, not `RequestScreen`. `RequestEditor` only if the active header _count_ changed.
+
+</details>
 
 ---
 

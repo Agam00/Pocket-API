@@ -18,7 +18,7 @@ export function useSendRequest() {
     return () => controllerRef.current?.abort();
   }, []);
 
-  async function send(config: RequestConfig) {
+  async function send(config: RequestConfig, options: { timeoutMs?: number } = {}) {
     controllerRef.current?.abort(); // a new Send replaces any request still running
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -28,7 +28,10 @@ export function useSendRequest() {
     setError(null);
 
     try {
-      const result = await sendRequest(config, { signal: controller.signal });
+      const result = await sendRequest(config, {
+        signal: controller.signal,
+        timeoutMs: options.timeoutMs,
+      });
       if (controllerRef.current === controller) setResponse(result);
     } catch (err) {
       if (controllerRef.current === controller) {
