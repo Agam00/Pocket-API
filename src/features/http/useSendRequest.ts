@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { sendRequest } from './sendRequest';
-import { RequestError, type HttpResponse, type RequestConfig } from './types';
+import { RequestError, type HttpResponse, type RequestConfig, type SendOutcome } from './types';
 
 // A custom hook: wraps sendRequest with React state so screens stay simple.
 export function useSendRequest() {
@@ -18,7 +18,11 @@ export function useSendRequest() {
     return () => controllerRef.current?.abort();
   }, []);
 
-  async function send(config: RequestConfig, options: { timeoutMs?: number } = {}) {
+  // Resolves with the outcome, or null if a newer Send replaced this one.
+  async function send(
+    config: RequestConfig,
+    options: { timeoutMs?: number } = {},
+  ): Promise<SendOutcome | null> {
     controllerRef.current?.abort(); // a new Send replaces any request still running
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -27,23 +31,27 @@ export function useSendRequest() {
     setResponse(null);
     setError(null);
 
+    let outcome: SendOutcome;
     try {
-      const result = await sendRequest(config, {
+      const response = await sendRequest(config, {
         signal: controller.signal,
         timeoutMs: options.timeoutMs,
       });
-      if (controllerRef.current === controller) setResponse(result);
+      outcome = { response };
     } catch (err) {
-      if (controllerRef.current === controller) {
-        setError(err instanceof RequestError ? err : new RequestError('network', String(err)));
-      }
-    } finally {
-      // Only the latest request may touch the state. Older ones were replaced.
-      if (controllerRef.current === controller) {
-        controllerRef.current = null;
-        setLoading(false);
-      }
+      outcome = {
+        error: err instanceof RequestError ? err : new RequestError('network', String(err)),
+      };
     }
+
+    // Only the latest request may touch the state. Older ones were replaced.
+    if (controllerRef.current !== controller) return null;
+
+    controllerRef.current = null;
+    if ('response' in outcome) setResponse(outcome.response);
+    else setError(outcome.error);
+    setLoading(false);
+    return outcome;
   }
 
   function cancel() {

@@ -25,6 +25,9 @@ export type HttpResponse = {
   sizeBytes: number;
 };
 
+// What one Send ended with: a response (any status) or an error (no response).
+export type SendOutcome = { response: HttpResponse } | { error: RequestError };
+
 // The ways a request can fail *without* getting a response from the server.
 export type RequestErrorKind = 'invalid-url' | 'invalid-json' | 'timeout' | 'cancelled' | 'network';
 

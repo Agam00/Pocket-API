@@ -1,8 +1,10 @@
+import Storage from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { DEFAULT_TIMEOUT_MS } from '@/features/http/sendRequest';
 
-// App-wide preferences. (Saved to the phone's storage in Phase 4; for now they reset on reload.)
+// App-wide preferences, saved on the phone so they survive closing the app.
 
 export const TIMEOUT_OPTIONS_MS = [10_000, 30_000, 60_000] as const;
 
@@ -11,7 +13,18 @@ type SettingsState = {
   setTimeoutMs: (timeoutMs: number) => void;
 };
 
-export const useSettingsStore = create<SettingsState>()((set) => ({
-  timeoutMs: DEFAULT_TIMEOUT_MS,
-  setTimeoutMs: (timeoutMs) => set({ timeoutMs }),
-}));
+export const useSettingsStore = create<SettingsState>()(
+  // persist() wraps the store: every change is written to storage, and on app start the
+  // saved values are loaded back ("rehydrated").
+  persist(
+    (set) => ({
+      timeoutMs: DEFAULT_TIMEOUT_MS,
+      setTimeoutMs: (timeoutMs) => set({ timeoutMs }),
+    }),
+    {
+      name: 'settings', // the key in storage
+      storage: createJSONStorage(() => Storage), // expo-sqlite's key-value store
+      partialize: (state) => ({ timeoutMs: state.timeoutMs }), // save data, not functions
+    },
+  ),
+);

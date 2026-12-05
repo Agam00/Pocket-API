@@ -1,9 +1,11 @@
+import { useSQLiteContext } from 'expo-sqlite';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, Text } from 'react-native';
 
 import { RequestBar } from '@/components/request/RequestBar';
 import { RequestEditor } from '@/components/request/RequestEditor';
 import { ResponseView } from '@/components/response/ResponseView';
+import { addHistory, shouldSaveToHistory } from '@/features/history/historyRepo';
 import { useSendRequest } from '@/features/http/useSendRequest';
 import { getRequestSnapshot } from '@/store/requestStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -11,12 +13,23 @@ import { colors, fontSize, spacing } from '@/theme/tokens';
 
 export default function RequestScreen() {
   const headerHeight = useHeaderHeight();
+  const db = useSQLiteContext();
   const { send, cancel, loading, response, error } = useSendRequest();
 
-  function handleSend() {
+  async function handleSend() {
     // Read the latest values at the moment of sending. getState() doesn't subscribe,
     // so this screen doesn't re-render on every keystroke.
-    send(getRequestSnapshot(), { timeoutMs: useSettingsStore.getState().timeoutMs });
+    const request = getRequestSnapshot();
+    const outcome = await send(request, { timeoutMs: useSettingsStore.getState().timeoutMs });
+
+    // Auto-save to history. A failed save must never break sending, so we only log it.
+    if (outcome && shouldSaveToHistory(outcome)) {
+      try {
+        await addHistory(db, request, outcome);
+      } catch (saveError) {
+        console.warn('Could not save to history', saveError);
+      }
+    }
   }
 
   return (

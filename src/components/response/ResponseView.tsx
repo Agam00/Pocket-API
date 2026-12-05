@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
+import { statusColor } from '@/features/http/statusColor';
 import type { HttpResponse, RequestError } from '@/features/http/types';
 import { colors, fontSize, radius, spacing } from '@/theme/tokens';
 import { formatBytes, formatDuration } from '@/utils/format';
@@ -147,15 +148,6 @@ const ERROR_TITLES: Record<RequestError['kind'], string> = {
   cancelled: 'Cancelled',
   network: 'Network error',
 };
-
-// 2xx green, 3xx blue, 4xx orange, 5xx red.
-function statusColor(status: number): string {
-  if (status >= 500) return '#D92D20';
-  if (status >= 400) return '#F79009';
-  if (status >= 300) return '#2E90FA';
-  if (status >= 200) return '#12B76A';
-  return colors.textMuted;
-}
 
 // JSON gets indented; everything else is shown as it came.
 function prettyBody(text: string, contentType: string): string {

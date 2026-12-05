@@ -43,6 +43,8 @@
   - [Phase 2 status](#-phase-2-status)
 - [Phase 3 — State Management](#phase-3--state-management)
   - [3.1 Zustand: a global request store](#31-zustand-a-global-request-store)
+- [Phase 4 — Persistence: History & Collections](#phase-4--persistence-history--collections)
+  - [4.1 SQLite + auto-saved history](#41-sqlite--auto-saved-history)
 
 ---
 
@@ -2907,6 +2909,275 @@ It returns a new object every time, so Zustand thinks the value always changed �
 <summary><b>4. You type a header value. Which components re-render?</b></summary>
 
 `HeadersPanel` (its rows changed). Not `RequestBar`, not `RequestScreen`. `RequestEditor` only if the active header _count_ changed.
+
+</details>
+
+---
+
+# Phase 4 — Persistence: History & Collections
+
+Goal: data **survives closing the app**. Until now, everything lived in memory (RAM) and vanished on restart.
+
+## 4.1 SQLite + auto-saved history
+
+### What we built
+
+```
+src/db/migrations.ts                 ← table definitions + migrateDb() (runs on app start)
+src/app/_layout.tsx                  ← <SQLiteProvider> opens the database for the whole app
+src/features/history/historyRepo.ts  ← all history SQL: addHistory, listHistory, deleteHistory, clearHistory
+src/app/(tabs)/history.tsx           ← History screen (FlashList, tap to open, long-press to delete, Clear all)
+src/components/history/HistoryItem.tsx
+src/features/http/statusColor.ts     ← shared by the response panel and History
+src/store/settingsStore.ts           ← now persisted (timeout survives restart)
+src/utils/format.ts                  ← + formatTimeAgo ("5 min ago")
+tests: historyRepo.test.ts, format.test.ts → 69 tests total
+```
+
+New packages: **`expo-sqlite`** (database, in Expo Go) and **`@shopify/flash-list`** (fast lists). `npx expo install expo-sqlite` also added `"expo-sqlite"` to the `plugins` list in `app.json` automatically.
+
+### Idea 1 — Where can a mobile app store data?
+
+| Storage                                              | What it is                        | Good for                                   | Not for                            |
+| ---------------------------------------------------- | --------------------------------- | ------------------------------------------ | ---------------------------------- |
+| **Memory** (`useState`, Zustand)                     | RAM                               | the current screen state                   | anything that must survive restart |
+| **Key-value** (`expo-sqlite/kv-store`, AsyncStorage) | a dictionary of strings           | small settings (`timeout`, `theme`)        | lists you search/sort/filter       |
+| **SQLite** (`expo-sqlite`)                           | a real database file on the phone | **lists of records**: history, collections | secrets                            |
+| **SecureStore** (`expo-secure-store`)                | encrypted Keychain/Keystore       | tokens, passwords (Phase 5)                | big data                           |
+
+SQLite and kv-store are **not encrypted** — anyone with the phone's files could read them. Secrets go in SecureStore (Phase 5).
+
+### Idea 2 — SQL basics (the 5 statements you need)
+
+A **table** is like a spreadsheet: **columns** (fields with types) and **rows** (records).
+
+```sql
+CREATE TABLE history (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,  -- unique number, SQLite fills it in
+  method     TEXT    NOT NULL,                   -- NOT NULL = required
+  status     INTEGER,                            -- may be NULL (no response)
+  created_at INTEGER NOT NULL
+);
+
+INSERT INTO history (method, status, created_at) VALUES (?, ?, ?);   -- add a row
+SELECT * FROM history ORDER BY created_at DESC LIMIT 500;            -- read rows
+UPDATE history SET status = ? WHERE id = ?;                          -- change rows
+DELETE FROM history WHERE id = ?;                                    -- remove rows
+```
+
+- **PRIMARY KEY** = the unique id of each row.
+- **NULL** = "no value" (different from `0` or `''`).
+- **ORDER BY … DESC** = newest first. **LIMIT** = at most N rows.
+- SQLite types are simple: `INTEGER`, `REAL` (decimals), `TEXT`, `BLOB` (bytes). No boolean (use 0/1), no JSON type (store JSON as TEXT).
+
+### Idea 3 — ⭐ Never build SQL with string glue (SQL injection)
+
+```ts
+// ❌ DANGER: a URL like  x'); DROP TABLE history; --  becomes part of the SQL
+db.execAsync(`INSERT INTO history (url) VALUES ('${url}')`);
+
+// ✅ SAFE: "?" placeholders — SQLite treats the values as data, never as SQL
+db.runAsync('INSERT INTO history (url) VALUES (?)', url);
+```
+
+**Bound parameters** (`?`) are the #1 database security rule (classic interview question). Our test proves a URL with a quote (`it's`) is stored correctly.
+
+### Idea 4 — Migrations: how a database schema changes over time
+
+Your app ships v1 with a `history` table. In v2 you add `collections`. Phones that already have v1 data must **upgrade without losing it**.
+
+```ts
+export const MIGRATIONS = [
+  `CREATE TABLE history (...)`, // version 1
+  // `CREATE TABLE collections (...)` // version 2 (coming in 4.2)
+];
+```
+
+`migrateDb` on every app start:
+
+1. Read `PRAGMA user_version` — a number SQLite keeps inside the file ("which migrations already ran"). New database = 0.
+2. Run only the **missing** migrations, in order.
+3. Set `user_version` to the latest.
+4. All in **one transaction** → if anything fails, nothing is half-applied.
+
+**Golden rule:** never edit a migration that already shipped (phones already ran it). Always **add** a new one.
+
+Also on start: `PRAGMA journal_mode = WAL` (faster, safer writes) and `PRAGMA foreign_keys = ON` (we'll need it for collections).
+
+### Idea 5 — Transactions: all or nothing
+
+```ts
+await db.withTransactionAsync(async () => {
+  await db.runAsync('INSERT ...');
+  await db.runAsync('DELETE ... old rows');
+});
+```
+
+Either **both** happen, or (if one throws) **neither** does — SQLite rolls back. Like a bank transfer: money leaves one account _and_ arrives in the other, or nothing moves.
+
+### Idea 6 — Indexes: the book's index
+
+```sql
+CREATE INDEX idx_history_created_at ON history (created_at DESC);
+```
+
+Without an index, `ORDER BY created_at` reads **every row** and sorts. With it, SQLite jumps straight to the newest rows — like using a book's index instead of reading every page. We checked with `EXPLAIN QUERY PLAN` → `SCAN history USING INDEX idx_history_created_at` ✅.
+
+Trade-off: indexes make **reads** faster but **writes** a bit slower and use space. Index the columns you **sort or filter** by.
+
+### Idea 7 — Don't grow forever: trimming
+
+After every insert:
+
+```sql
+DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY created_at DESC LIMIT 500);
+```
+
+Keeps the newest 500 → the database (and the History list) can't grow without limit. Tested: 520 inserts → 500 rows, oldest ones removed.
+
+We also **don't store response bodies** in history (they can be megabytes). We store the request + small facts (status, time, size). Rule: **be careful what you store; truncate or skip large data**.
+
+### Idea 8 — The repository pattern
+
+`historyRepo.ts` is the **only** file with history SQL. Screens call `listHistory(db)`, `addHistory(...)` — they never see SQL.
+
+- Change the database later (e.g. to Drizzle)? Only the repo changes.
+- `rowToEntry()` converts a **database row** (`snake_case`, `request_json` text) into an **app object** (`camelCase`, parsed `request`). Keeps database details out of the UI.
+- Easy to test: we pass a **fake db** that records the SQL and values.
+
+### Idea 9 — `SQLiteProvider` + `useSQLiteContext()`
+
+```tsx
+// _layout.tsx — once, at the top of the app
+<SQLiteProvider databaseName="pocket-api.db" onInit={migrateDb}>
+  <Stack>...</Stack>
+</SQLiteProvider>;
+
+// any screen
+const db = useSQLiteContext();
+```
+
+- Opens **one** database connection for the whole app (like Context).
+- `onInit` (our migrations) **finishes before any screen renders** → tables always exist.
+
+### Idea 10 — Auto-save after Send
+
+`send()` now **returns the outcome** (`{ response }` or `{ error }`, or `null` if a newer Send replaced it). The screen then saves:
+
+```ts
+const outcome = await send(request, { timeoutMs });
+if (outcome && shouldSaveToHistory(outcome)) {
+  try {
+    await addHistory(db, request, outcome);
+  } catch (e) {
+    console.warn('Could not save to history', e);
+  } // never break sending
+}
+```
+
+What's saved: every **response** (even 404/500), **timeouts** and **network errors**. Not saved: invalid URL/JSON (never left the phone) and **cancelled**.
+
+### Idea 11 — Loading data on screen focus
+
+Tabs **stay mounted** when you switch away, so `useEffect(..., [])` would load History only **once** — new requests wouldn't appear. `useFocusEffect` (from `expo-router`) runs **every time the tab comes into view**:
+
+```ts
+useFocusEffect(
+  useCallback(() => {
+    let active = true;
+    load(() => active);
+    return () => {
+      active = false;
+    }; // left the tab → ignore a late result
+  }, [load]),
+);
+```
+
+The `active` flag avoids setting state from an old, slow load (same race idea as `useSendRequest`).
+
+**4 states of async data:** error (with "Try again") → loading (spinner) → **empty** ("No requests yet" + icon, looks intentional) → list.
+
+### Idea 12 — FlashList: fast long lists
+
+`ScrollView` + `.map()` renders **every** item at once — 500 rows = slow. **FlashList** (like `FlatList`, but faster) renders only what's on screen and **recycles** row views as you scroll.
+
+```tsx
+<FlashList
+  data={entries}
+  keyExtractor={(entry) => String(entry.id)}   // stable key per row
+  renderItem={({ item }) => <HistoryItem entry={item} ... />}
+  ListHeaderComponent={...}                     // "12 requests · Clear all"
+/>
+```
+
+This is called **virtualization**. FlashList v2 measures rows itself (no size hints needed).
+
+### Idea 13 — Persisting a Zustand store
+
+```ts
+create<SettingsState>()(
+  persist((set) => ({ timeoutMs: 30_000, setTimeoutMs: ... }), {
+    name: 'settings',
+    storage: createJSONStorage(() => Storage),   // expo-sqlite/kv-store
+    partialize: (state) => ({ timeoutMs: state.timeoutMs }), // save data only
+  }),
+);
+```
+
+`persist` saves on every change and **rehydrates** (loads back) on app start. Settings = small → key-value store, not a table.
+
+### Idea 14 — Why raw SQL and not Drizzle (blueprint said Drizzle)
+
+**Drizzle** is an ORM: you describe tables in TypeScript and get typed queries + generated migrations. Great for bigger apps. We skipped it for now because:
+
+- It needs extra setup (drizzle-kit, Babel + Metro config for `.sql` files).
+- Writing SQL yourself teaches what an ORM does underneath — that's what interviews ask about.
+- Our repo pattern means switching to Drizzle later only touches the repo files.
+
+### Debug tip
+
+In the Expo terminal press **Shift + M** → **Open expo-sqlite** → browse the tables and run queries on the app's real database.
+
+### Verification
+
+- Real SQLite run (Node's built-in `node:sqlite`): migration applies once and a second run is a no-op; insert/list/delete/clear work; a URL with `'` is stored safely; 520 inserts → 500 kept; `EXPLAIN QUERY PLAN` uses the index.
+- 69 Jest tests, `tsc`, lint, Prettier, Android bundle ✅.
+
+### 🎤 Interview-ready
+
+- **"How do you store data locally in React Native?"** — "Key-value storage for small settings, SQLite for structured lists I query and sort, and SecureStore (Keychain/Keystore) for secrets. Memory state is only for the current session."
+- **"What is SQL injection and how do you prevent it?"** — "Building SQL by concatenating user input lets input change the query. Always use parameterized queries so values are bound as data."
+- **"How do you handle schema changes in a mobile database?"** — "Versioned, append-only migrations tracked with `PRAGMA user_version`, run inside a transaction at startup, never editing shipped migrations."
+- **"FlatList vs ScrollView?"** — "ScrollView renders everything; FlatList/FlashList virtualize — render only visible rows and recycle them — so long lists stay smooth."
+- **"What's an index and its cost?"** — "A lookup structure that speeds up filtering/sorting on a column; costs storage and slower writes."
+
+### Self-check
+
+<details>
+<summary><b>1. Why does <code>history</code> have <code>request_json TEXT</code> instead of columns for every header and param?</b></summary>
+
+The request has nested lists (params, headers, form fields). We never search inside them, so storing the whole request as one JSON text is simpler. We keep separate columns only for what we show or sort (method, url, status, created_at).
+
+</details>
+
+<details>
+<summary><b>2. You need a new column <code>name</code> in history. What do you do?</b></summary>
+
+Add a **new** migration at the end: `ALTER TABLE history ADD COLUMN name TEXT;`. Never edit migration 1.
+
+</details>
+
+<details>
+<summary><b>3. Why <code>useFocusEffect</code> and not <code>useEffect</code> on the History tab?</b></summary>
+
+Tabs stay mounted, so `useEffect([])` runs once. `useFocusEffect` re-runs each time the tab is shown, so new requests appear.
+
+</details>
+
+<details>
+<summary><b>4. Where should an API token be stored?</b></summary>
+
+SecureStore (encrypted Keychain/Keystore) — not SQLite, not kv-store, not AsyncStorage.
 
 </details>
 
