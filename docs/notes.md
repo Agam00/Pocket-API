@@ -47,6 +47,8 @@
   - [4.1 SQLite + auto-saved history](#41-sqlite--auto-saved-history)
   - [4.2 Collections](#42-collections-foreign-keys-joins-dynamic-routes--dialogs)
   - [4.3 "Type less"](#43-type-less-making-the-app-easy-to-use-on-a-phone)
+- [Phase 5 — Environments, Auth & Security](#phase-5--environments-auth--security)
+  - [5.1 Environments and `{{variables}}`](#51-environments-and-variables)
 
 ---
 
@@ -3499,6 +3501,142 @@ It changes on every keystroke and tap, but nothing on screen shows it. A ref avo
 <summary><b>3. Headers already have <code>content-type: text/plain</code>. You tap "+ JSON". Result?</b></summary>
 
 That row becomes `Content-Type: application/json` (no duplicate), and `Accept: application/json` is added.
+
+</details>
+
+---
+
+# Phase 5 — Environments, Auth & Security
+
+## 5.1 Environments and `{{variables}}`
+
+### What we built
+
+- **Environments**: named sets of variables, e.g. **Dev** (`baseUrl = https://dev.api.com`) and **Production** (`baseUrl = https://api.com`).
+- Write **`{{baseUrl}}/users`** or **`Bearer {{token}}`** anywhere: URL, params, headers, body, form fields.
+- **🌐 picker** at the top of the Request tab → switch environment in one tap. Remembered after restart.
+- **Live preview** under the URL: `→ https://dev.api.com/users`, or an orange warning `⚠ No value for {{token}}`.
+- Sending with an unknown variable is **blocked with a clear error** (instead of sending `https://{{baseUrl}}/...`).
+- **Manage**: Settings → Environments (or "Manage environments" in the picker) → list with a radio button for the active one → tap to edit name + variables.
+- URL quick keys now include `{{` and `}}`.
+
+```
+src/features/environments/variables.ts         ← findVariables, resolveText, resolveRequest, variablesFromRows
+src/features/environments/environmentsRepo.ts  ← SQL for environments
+src/db/migrations.ts                           ← migration 3: environments table
+src/store/environmentStore.ts                  ← the active environment, in memory
+src/store/settingsStore.ts                     ← + activeEnvironmentId (persisted)
+src/components/environments/ActiveEnvironmentLoader.tsx ← loads the active env at startup / on switch
+src/components/environments/EnvironmentPicker.tsx       ← 🌐 pill + chooser dialog
+src/app/environments/index.tsx, [id].tsx       ← list + editor screens
+tests → 121 total
+```
+
+### Idea 1 — Why environments?
+
+Real APIs have several copies: **local**, **dev/staging**, **production**. Same endpoints, different base URLs and tokens. Without variables you'd edit every saved request when switching. With them: **change one dropdown**.
+
+It's also the **#1 typing saver**: type the base URL and token **once**, reuse forever.
+
+### Idea 2 — Templates + regex replace
+
+```ts
+const VARIABLE = /\{\{\s*([\w.-]+)\s*\}\}/g;
+'{{baseUrl}}/users'.replace(VARIABLE, (whole, name) => variables[name] ?? whole);
+```
+
+- `\{\{` … `\}\}` = literal braces (escaped, because `{` means something in regex).
+- `\s*` = optional spaces, so `{{ baseUrl }}` works.
+- `([\w.-]+)` = **capture group**: the name (letters, digits, `_`, `.`, `-`).
+- `g` = replace **all** matches.
+- `replace` with a **function** decides each replacement: known → value, unknown → keep `{{name}}` and record it as missing.
+- `Object.prototype.hasOwnProperty.call(variables, name)` instead of `variables[name]`: plain objects inherit things like `toString`, and `{{toString}}` must NOT resolve to a function. (Tested.)
+
+### Idea 3 — Resolve at the last moment, keep the template
+
+```
+Request in the editor:   {{baseUrl}}/users   ← saved in History & Collections like this
+             │ resolveRequest(request, variables)   (inside sendRequest, just before fetch)
+             ▼
+Sent:                    https://dev.api.com/users
+```
+
+- The **template** is stored, not the resolved values → switching to Production makes the same saved request hit production. And tokens don't get copied into History.
+- `resolveRequest` returns a **new** object (immutability again) — the editor's request is never modified. Tested.
+- **Disabled rows** are skipped: their variables don't need values.
+
+### Idea 4 — Fail early with a clear message
+
+Postman sends `{{token}}` literally if it's undefined → confusing 401 errors. We **block** and explain:
+
+> **Unknown variable** — `{{token}} has no value. Add it to the active environment.`
+
+New error kind `'unknown-variable'`. Because `ERROR_TITLES` is a `Record<RequestErrorKind, string>`, TypeScript **forced** us to add its title — adding a union member makes the compiler show every place that must handle it.
+
+### Idea 5 — Storing a list as JSON in one column
+
+```sql
+CREATE TABLE environments (id ..., name TEXT, variables_json TEXT NOT NULL DEFAULT '[]', created_at ...);
+```
+
+vs a separate `environment_variables` table with a foreign key. We chose JSON because we **always load/save all variables together** and **never search inside them**. Rule of thumb:
+
+- Need to query/filter/join on the items? → **separate table**.
+- Always used as a whole? → **JSON column** is simpler.
+
+`DEFAULT '[]'` = if an insert doesn't give a value, SQLite uses an empty list.
+
+### Idea 6 — Three places for three kinds of state
+
+| What                                         | Where                                  | Why                                                   |
+| -------------------------------------------- | -------------------------------------- | ----------------------------------------------------- |
+| The environments + their variables           | **SQLite**                             | a list of records that must survive restart           |
+| **Which** one is active (an id)              | **settingsStore** (persisted kv-store) | a tiny preference                                     |
+| The active one's **variables, ready to use** | **environmentStore** (memory)          | instant access while typing (URL preview) and on Send |
+
+`ActiveEnvironmentLoader` connects them: a component that **renders nothing**, watches `activeEnvironmentId`, loads that environment from SQLite, and puts it in `environmentStore`. It sits in the root layout, inside `SQLiteProvider` (it needs the database).
+
+A component that renders `null` but runs effects is a common pattern for "background sync" logic.
+
+### Idea 7 — Edit locally, save explicitly
+
+The environment editor copies the environment into **local `useState`**, you edit freely, and only **Save** writes to SQLite (and refreshes `environmentStore` if it's the active one). **Back** without saving = nothing changed. Compare: the Request tab edits the store directly (it's a live document).
+
+### Idea 8 — Derived UI: the URL preview
+
+```ts
+const preview = findVariables(url).length > 0 ? resolveText(url, variables) : null;
+```
+
+Computed during render from `url` + `variables` — no extra state. RequestBar subscribes to `environmentStore.variables`, so switching environment updates the preview instantly.
+
+### 🎤 Interview-ready
+
+- **"How would you support multiple API environments?"** — "Named sets of variables with `{{name}}` templates in requests, resolved right before sending. Requests store the template, so switching environment changes the target without editing requests, and secrets aren't duplicated."
+- **"How do you safely look up a key in a JS object?"** — "Use `Object.hasOwn` / `hasOwnProperty`, or a `Map`, so inherited properties like `toString` don't match."
+- **"Separate table or JSON column?"** — "Separate table if I need to query, index or join on the items; JSON column if the list is always read and written as a whole."
+- **"What does a component that returns null do?"** — "It can still run hooks and effects — useful for background sync like loading data into a store."
+
+### Self-check
+
+<details>
+<summary><b>1. A saved request has URL <code>{{baseUrl}}/users</code>. You switch from Dev to Production. What changes?</b></summary>
+
+Nothing in the saved request. Next Send resolves `{{baseUrl}}` with Production's value, so it hits production.
+
+</details>
+
+<details>
+<summary><b>2. Header row <code>X-Debug: {{debug}}</code> is unticked, and <code>debug</code> isn't defined. Does Send work?</b></summary>
+
+Yes. Disabled rows aren't sent, so their variables aren't required.
+
+</details>
+
+<details>
+<summary><b>3. Why keep the active id in settingsStore but the variables in environmentStore?</b></summary>
+
+The id is a tiny preference that must persist (kv-store). The variables live in SQLite and are loaded into memory for instant use; persisting them twice would risk them getting out of sync.
 
 </details>
 

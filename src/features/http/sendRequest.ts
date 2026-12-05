@@ -1,3 +1,5 @@
+import { resolveRequest, type Variables } from '@/features/environments/variables';
+
 import { buildRequestInit } from './buildRequestInit';
 import { buildUrl } from './buildUrl';
 import { RequestError, type HttpResponse, type RequestConfig } from './types';
@@ -7,19 +9,31 @@ export const DEFAULT_TIMEOUT_MS = 30_000;
 type SendOptions = {
   signal?: AbortSignal; // lets the caller cancel (the Cancel button)
   timeoutMs?: number;
+  variables?: Variables; // values for {{name}} placeholders (the active environment)
 };
 
 // Sends one HTTP request and returns the response, whatever its status.
 // Throws RequestError only when there is no response: bad input, timeout, cancel, or network failure.
 export async function sendRequest(
   config: RequestConfig,
-  { signal, timeoutMs = DEFAULT_TIMEOUT_MS }: SendOptions = {},
+  { signal, timeoutMs = DEFAULT_TIMEOUT_MS, variables = {} }: SendOptions = {},
 ): Promise<HttpResponse> {
-  // 1. Build and validate everything first. These throw before any network call.
-  const url = buildUrl(config.url, config.params);
-  const { headers, body } = buildRequestInit(config);
+  // 1. Fill in {{variables}}. A placeholder with no value would be sent literally
+  //    ("https://{{baseUrl}}/x"), so stop and explain instead.
+  const { request, missing } = resolveRequest(config, variables);
+  if (missing.length > 0) {
+    const names = missing.map((name) => `{{${name}}}`).join(', ');
+    throw new RequestError(
+      'unknown-variable',
+      `${names} ${missing.length === 1 ? 'has' : 'have'} no value. Add ${missing.length === 1 ? 'it' : 'them'} to the active environment.`,
+    );
+  }
 
-  // 2. Our own controller, aborted by either the timeout or the caller's signal.
+  // 2. Build and validate everything else. These throw before any network call.
+  const url = buildUrl(request.url, request.params);
+  const { headers, body } = buildRequestInit(request);
+
+  // 3. Our own controller, aborted by either the timeout or the caller's signal.
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -33,16 +47,16 @@ export async function sendRequest(
   try {
     if (signal?.aborted) controller.abort();
 
-    // 3. fetch only rejects when there is NO response. A 404 or 500 still resolves.
+    // 4. fetch only rejects when there is NO response. A 404 or 500 still resolves.
     const response = await fetch(url, {
-      method: config.method,
+      method: request.method,
       headers,
       body,
       signal: controller.signal,
     });
 
-    // 4. Read the body as raw bytes, so we know the exact size.
-    const buffer = config.method === 'HEAD' ? new ArrayBuffer(0) : await response.arrayBuffer();
+    // 5. Read the body as raw bytes, so we know the exact size.
+    const buffer = request.method === 'HEAD' ? new ArrayBuffer(0) : await response.arrayBuffer();
     const durationMs = performance.now() - start;
 
     const responseHeaders: Record<string, string> = {};
@@ -66,7 +80,7 @@ export async function sendRequest(
       sizeBytes: buffer.byteLength,
     };
   } catch (error) {
-    // 5. Turn every failure into a friendly RequestError.
+    // 6. Turn every failure into a friendly RequestError.
     if (timedOut) {
       throw new RequestError('timeout', `No response after ${timeoutMs / 1000} seconds.`);
     }
@@ -76,7 +90,7 @@ export async function sendRequest(
     const reason = error instanceof Error ? error.message : String(error);
     throw new RequestError('network', `Could not reach the server. ${reason}`);
   } finally {
-    // 6. Always clean up, success or failure.
+    // 7. Always clean up, success or failure.
     clearTimeout(timer);
     signal?.removeEventListener('abort', forwardAbort);
   }

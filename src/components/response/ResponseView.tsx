@@ -144,6 +144,7 @@ function ResponsePanel({ response }: { response: HttpResponse }) {
 const ERROR_TITLES: Record<RequestError['kind'], string> = {
   'invalid-url': 'Invalid URL',
   'invalid-json': 'Invalid JSON body',
+  'unknown-variable': 'Unknown variable',
   timeout: 'Request timed out',
   cancelled: 'Cancelled',
   network: 'Network error',

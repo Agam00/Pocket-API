@@ -11,6 +11,8 @@ export const TIMEOUT_OPTIONS_MS = [10_000, 30_000, 60_000] as const;
 type SettingsState = {
   timeoutMs: number;
   setTimeoutMs: (timeoutMs: number) => void;
+  activeEnvironmentId: number | null; // which environment's {{variables}} are used
+  setActiveEnvironmentId: (id: number | null) => void;
 };
 
 export const useSettingsStore = create<SettingsState>()(
@@ -20,11 +22,17 @@ export const useSettingsStore = create<SettingsState>()(
     (set) => ({
       timeoutMs: DEFAULT_TIMEOUT_MS,
       setTimeoutMs: (timeoutMs) => set({ timeoutMs }),
+      activeEnvironmentId: null,
+      setActiveEnvironmentId: (activeEnvironmentId) => set({ activeEnvironmentId }),
     }),
     {
       name: 'settings', // the key in storage
       storage: createJSONStorage(() => Storage), // expo-sqlite's key-value store
-      partialize: (state) => ({ timeoutMs: state.timeoutMs }), // save data, not functions
+      // Save data, not functions.
+      partialize: (state) => ({
+        timeoutMs: state.timeoutMs,
+        activeEnvironmentId: state.activeEnvironmentId,
+      }),
     },
   ),
 );

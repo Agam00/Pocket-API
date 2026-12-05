@@ -39,6 +39,18 @@ export const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX idx_saved_requests_collection ON saved_requests (collection_id);
   `,
+
+  // Version 3: environments (sets of {{variables}}, e.g. "Dev" and "Production").
+  // The variables are stored as one JSON list: we always load and save them together and
+  // never search inside them, so a separate table would add joins for no benefit.
+  `
+  CREATE TABLE environments (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    name           TEXT    NOT NULL,
+    variables_json TEXT    NOT NULL DEFAULT '[]',
+    created_at     INTEGER NOT NULL
+  );
+  `,
 ];
 
 export const LATEST_VERSION = MIGRATIONS.length;

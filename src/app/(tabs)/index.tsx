@@ -21,6 +21,7 @@ import { ResponseView } from '@/components/response/ResponseView';
 import { addHistory, shouldSaveToHistory } from '@/features/history/historyRepo';
 import { useSendRequest } from '@/features/http/useSendRequest';
 import { getRequestSnapshot, useRequestStore } from '@/store/requestStore';
+import { useEnvironmentStore } from '@/store/environmentStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { colors, fontSize, spacing } from '@/theme/tokens';
 
@@ -82,7 +83,10 @@ export default function RequestScreen() {
     // Read the latest values at the moment of sending. getState() doesn't subscribe,
     // so this screen doesn't re-render on every keystroke.
     const request = getRequestSnapshot();
-    const outcome = await send(request, { timeoutMs: useSettingsStore.getState().timeoutMs });
+    const outcome = await send(request, {
+      timeoutMs: useSettingsStore.getState().timeoutMs,
+      variables: useEnvironmentStore.getState().variables, // fills in {{baseUrl}}, {{token}}...
+    });
 
     // Bring the result into view instead of making the user scroll down to find it.
     if (outcome) scrollRef.current?.scrollTo({ y: responseY.current, animated: true });

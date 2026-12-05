@@ -21,7 +21,7 @@ export function useSendRequest() {
   // Resolves with the outcome, or null if a newer Send replaced this one.
   async function send(
     config: RequestConfig,
-    options: { timeoutMs?: number } = {},
+    options: { timeoutMs?: number; variables?: Record<string, string> } = {},
   ): Promise<SendOutcome | null> {
     controllerRef.current?.abort(); // a new Send replaces any request still running
     const controller = new AbortController();
@@ -36,6 +36,7 @@ export function useSendRequest() {
       const response = await sendRequest(config, {
         signal: controller.signal,
         timeoutMs: options.timeoutMs,
+        variables: options.variables,
       });
       outcome = { response };
     } catch (err) {

@@ -29,7 +29,8 @@ export type HttpResponse = {
 export type SendOutcome = { response: HttpResponse } | { error: RequestError };
 
 // The ways a request can fail *without* getting a response from the server.
-export type RequestErrorKind = 'invalid-url' | 'invalid-json' | 'timeout' | 'cancelled' | 'network';
+export type RequestErrorKind =
+  'invalid-url' | 'invalid-json' | 'unknown-variable' | 'timeout' | 'cancelled' | 'network';
 
 export class RequestError extends Error {
   readonly kind: RequestErrorKind;

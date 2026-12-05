@@ -3,19 +3,22 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { EnvironmentPicker } from '@/components/environments/EnvironmentPicker';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Input } from '@/components/ui/Input';
 import { QuickKeys } from '@/components/ui/QuickKeys';
+import { findVariables, resolveText } from '@/features/environments/variables';
 import { listRecentUrls } from '@/features/history/historyRepo';
 import { applyUrlKey, looksLikeUrl, suggestUrls } from '@/features/typing/textHelpers';
 import { useCursorInsert } from '@/hooks/useCursorInsert';
+import { useEnvironmentStore } from '@/store/environmentStore';
 import { useRequestStore } from '@/store/requestStore';
 import { colors, fontSize, radius, spacing } from '@/theme/tokens';
 import { HTTP_METHODS, METHOD_COLORS } from '@/types/http';
 
 const PASTE = 'Paste';
-const URL_KEYS = [PASTE, 'https://', '/', '?', '&', '=', '.com', 'localhost:'] as const;
+const URL_KEYS = [PASTE, '{{', '}}', 'https://', '/', '?', '&', '=', '.com', 'localhost:'] as const;
 
 type RequestBarProps = {
   loading: boolean;
@@ -40,6 +43,11 @@ export function RequestBar({ loading, onSend, onCancel }: RequestBarProps) {
   // Suggestions are computed from what you typed + your history. Nothing to store.
   const suggestions = focused ? suggestUrls(url, recentUrls) : [];
 
+  // If the URL uses {{variables}}, preview the real URL (or say which ones are missing).
+  const variables = useEnvironmentStore((state) => state.variables);
+  const usesVariables = findVariables(url).length > 0;
+  const preview = usesVariables ? resolveText(url, variables) : null;
+
   function handleFocus() {
     setFocused(true);
     // Refresh the recent URLs each time the field is focused (cheap: one small query).
@@ -60,6 +68,8 @@ export function RequestBar({ loading, onSend, onCancel }: RequestBarProps) {
 
   return (
     <>
+      <EnvironmentPicker />
+
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -104,6 +114,18 @@ export function RequestBar({ loading, onSend, onCancel }: RequestBarProps) {
         )}
       </View>
 
+      {preview &&
+        (preview.missing.length > 0 ? (
+          <Text style={styles.warning}>
+            ⚠ No value for {preview.missing.map((name) => `{{${name}}}`).join(', ')} in the active
+            environment.
+          </Text>
+        ) : (
+          <Text style={styles.preview} numberOfLines={1}>
+            → {preview.text}
+          </Text>
+        ))}
+
       {focused && <QuickKeys keys={URL_KEYS} onKey={handleKey} />}
 
       {suggestions.length > 0 && (
@@ -145,4 +167,6 @@ const styles = StyleSheet.create({
   },
   pressed: { backgroundColor: colors.surface },
   suggestionText: { color: colors.text, fontSize: fontSize.sm },
+  preview: { color: colors.textMuted, fontSize: fontSize.sm },
+  warning: { color: '#B54708', fontSize: fontSize.sm },
 });

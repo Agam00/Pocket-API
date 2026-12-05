@@ -153,3 +153,29 @@ describe('isTextContentType', () => {
     expect(isTextContentType(contentType)).toBe(expected);
   });
 });
+
+describe('sendRequest — environment variables', () => {
+  it('fills in {{variables}} before sending', async () => {
+    fetchMock.mockResolvedValue(fakeResponse(200, '{}', { 'Content-Type': 'application/json' }));
+
+    await sendRequest(
+      makeConfig({
+        url: '{{baseUrl}}/users',
+        headers: [{ id: 'h', key: 'Authorization', value: 'Bearer {{token}}', enabled: true }],
+      }),
+      { variables: { baseUrl: 'https://api.dev.com', token: 'abc' } },
+    );
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://api.dev.com/users');
+    expect(init.headers).toEqual({ Authorization: 'Bearer abc' });
+  });
+
+  it('refuses to send with an unknown variable, and says which one', async () => {
+    await expect(sendRequest(makeConfig({ url: '{{baseUrl}}/users' }))).rejects.toMatchObject({
+      kind: 'unknown-variable',
+      message: '{{baseUrl}} has no value. Add it to the active environment.',
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
