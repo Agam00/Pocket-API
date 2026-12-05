@@ -1,9 +1,13 @@
-import { useSQLiteContext } from 'expo-sqlite';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useNavigation } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text } from 'react-native';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useLayoutEffect, useState } from 'react';
+import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 
 import { RequestBar } from '@/components/request/RequestBar';
 import { RequestEditor } from '@/components/request/RequestEditor';
+import { SaveRequestDialog } from '@/components/request/SaveRequestDialog';
 import { ResponseView } from '@/components/response/ResponseView';
 import { addHistory, shouldSaveToHistory } from '@/features/history/historyRepo';
 import { useSendRequest } from '@/features/http/useSendRequest';
@@ -15,6 +19,26 @@ export default function RequestScreen() {
   const headerHeight = useHeaderHeight();
   const db = useSQLiteContext();
   const { send, cancel, loading, response, error } = useSendRequest();
+  const navigation = useNavigation();
+  const [saveOpen, setSaveOpen] = useState(false);
+
+  // Put a bookmark button in this tab's header (top right).
+  // useLayoutEffect runs before the screen is painted, so the button never "pops in".
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <Pressable
+          onPress={() => setSaveOpen(true)}
+          hitSlop={8}
+          style={styles.headerButton}
+          accessibilityRole="button"
+          accessibilityLabel="Save request to a collection"
+        >
+          <Ionicons name="bookmark-outline" size={22} color={colors.primary} />
+        </Pressable>
+      ),
+    });
+  }, [navigation]);
 
   async function handleSend() {
     // Read the latest values at the moment of sending. getState() doesn't subscribe,
@@ -51,6 +75,13 @@ export default function RequestScreen() {
         <Text style={styles.sectionTitle}>Response</Text>
         <ResponseView loading={loading} response={response} error={error} />
       </ScrollView>
+
+      {saveOpen && (
+        <SaveRequestDialog
+          onClose={() => setSaveOpen(false)}
+          onSaved={(collectionName) => Alert.alert('Saved', `Saved to "${collectionName}".`)}
+        />
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -58,6 +89,7 @@ export default function RequestScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, gap: spacing.md },
+  headerButton: { paddingHorizontal: spacing.lg },
   sectionTitle: {
     color: colors.text,
     fontSize: fontSize.lg,

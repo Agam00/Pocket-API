@@ -19,6 +19,26 @@ export const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX idx_history_created_at ON history (created_at DESC);
   `,
+
+  // Version 2: collections (named groups) and the requests saved inside them.
+  `
+  CREATE TABLE collections (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT    NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE saved_requests (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    -- Foreign key: every saved request belongs to one collection.
+    -- ON DELETE CASCADE: deleting the collection deletes its requests automatically.
+    collection_id INTEGER NOT NULL REFERENCES collections (id) ON DELETE CASCADE,
+    name          TEXT    NOT NULL,
+    request_json  TEXT    NOT NULL,
+    created_at    INTEGER NOT NULL
+  );
+  CREATE INDEX idx_saved_requests_collection ON saved_requests (collection_id);
+  `,
 ];
 
 export const LATEST_VERSION = MIGRATIONS.length;

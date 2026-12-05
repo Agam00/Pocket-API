@@ -45,6 +45,7 @@
   - [3.1 Zustand: a global request store](#31-zustand-a-global-request-store)
 - [Phase 4 — Persistence: History & Collections](#phase-4--persistence-history--collections)
   - [4.1 SQLite + auto-saved history](#41-sqlite--auto-saved-history)
+  - [4.2 Collections](#42-collections-foreign-keys-joins-dynamic-routes--dialogs)
 
 ---
 
@@ -3178,6 +3179,200 @@ Tabs stay mounted, so `useEffect([])` runs once. `useFocusEffect` re-runs each t
 <summary><b>4. Where should an API token be stored?</b></summary>
 
 SecureStore (encrypted Keychain/Keystore) — not SQLite, not kv-store, not AsyncStorage.
+
+</details>
+
+---
+
+## 4.2 Collections: foreign keys, JOINs, dynamic routes & dialogs
+
+### What we built
+
+```
+src/db/migrations.ts                       ← migration 2: collections + saved_requests tables
+src/features/collections/collectionsRepo.ts ← all collections SQL + validateName, defaultRequestName
+src/app/(tabs)/collections.tsx             ← list of collections, + New, long-press → Rename/Delete
+src/app/collection/[id].tsx                ← NEW dynamic route: the requests inside one collection
+src/components/request/SaveRequestDialog.tsx ← bookmark button → name + pick/create collection → save
+src/components/ui/Dialog.tsx               ← reusable modal card
+src/components/ui/TextPromptDialog.tsx     ← "type a name" dialog (create / rename)
+src/components/ui/ScreenStates.tsx         ← LoadingState, ErrorState, EmptyState (shared)
+src/hooks/useFocusData.ts                  ← reusable "load on focus" hook (History now uses it too)
+tests: collectionsRepo.test.ts → 80 tests total
+```
+
+**Flow:** Request tab → 🔖 (top right) → name it ("GET /posts/1" by default) → pick a collection or "+ New" → Save. Collections tab → tap a collection → tap a request → it opens in the Request tab.
+
+### Idea 1 — Relationships between tables: foreign keys
+
+One collection **has many** saved requests ("one-to-many"). The child row stores the parent's id:
+
+```sql
+CREATE TABLE saved_requests (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  collection_id INTEGER NOT NULL REFERENCES collections (id) ON DELETE CASCADE,
+  ...
+);
+```
+
+- **`REFERENCES collections (id)`** = a **foreign key**: `collection_id` must match an existing collection. SQLite refuses orphans — we tested: saving into collection 999 → `FOREIGN KEY constraint failed`.
+- SQLite only checks foreign keys if **`PRAGMA foreign_keys = ON`** — set on every connection in `migrateDb` (that's why we added it in 4.1).
+
+### Idea 2 — `ON DELETE CASCADE`
+
+Delete a collection → SQLite **automatically deletes its saved requests**. No extra code, no leftovers.
+
+| Option               | When the parent is deleted…                       |
+| -------------------- | ------------------------------------------------- |
+| `CASCADE`            | children are deleted too (our choice)             |
+| `SET NULL`           | children stay, their `collection_id` becomes NULL |
+| `RESTRICT` / default | the delete is **refused** while children exist    |
+
+The UI warns first: _"Its 3 saved requests will be deleted too."_ Tested: delete collection → `saved_requests` count 0 ✅ (blueprint "done when": _Deleting a collection deletes its requests_).
+
+### Idea 3 — `JOIN` + `GROUP BY` + `COUNT`
+
+To show "Work · 3 requests" we combine two tables:
+
+```sql
+SELECT c.id, c.name, c.created_at, COUNT(r.id) AS request_count
+FROM collections c
+LEFT JOIN saved_requests r ON r.collection_id = c.id
+GROUP BY c.id
+ORDER BY c.name COLLATE NOCASE;
+```
+
+- **JOIN** = glue rows from two tables where the condition matches.
+- **LEFT JOIN** = keep **every** collection, even with no requests (an INNER JOIN would drop empty collections).
+- **GROUP BY c.id** + **COUNT(r.id)** = one row per collection with the number of matches (0 for empty ones, because `COUNT` skips NULLs).
+- **`COLLATE NOCASE`** = sort "apple" and "Banana" alphabetically, ignoring upper/lower case.
+
+One query instead of "load collections, then count each one" (that would be the **N+1 query problem**: 1 query + N more).
+
+### Idea 4 — Schema upgrade on real phones
+
+Phones that ran 4.1 have `user_version = 1`. On next launch `migrateDb` runs **only migration 2** → history is kept. Tested with real SQLite: v1 database with a history row → upgrade → version 2, history still there ✅. This is exactly why migrations are append-only.
+
+### Idea 5 — Dynamic routes: `[id].tsx`
+
+```
+src/app/collection/[id].tsx   →   /collection/1, /collection/2, ...
+```
+
+Square brackets = a **URL parameter**. One file serves every collection.
+
+```ts
+// go there
+router.push({ pathname: '/collection/[id]', params: { id: String(collection.id) } });
+
+// inside the screen
+const { id } = useLocalSearchParams<{ id: string }>(); // always a string → Number(id)
+```
+
+- It's outside `(tabs)/`, so it opens **on top of the tabs** in the root Stack (with a back button), not as a 5th tab.
+- `<Stack.Screen options={{ title: collection.name }} />` **inside the screen** sets its header title from data.
+- **Typed routes** (`experiments.typedRoutes`): TypeScript knows every valid route and catches typos. After adding a route file, the route types are regenerated when `npx expo start` runs — until then `tsc` complains that `/collection/[id]` doesn't exist.
+
+### Idea 6 — `router.push` vs `router.navigate`
+
+|                         | Does                                                                                                |
+| ----------------------- | --------------------------------------------------------------------------------------------------- |
+| `router.push(path)`     | always adds a new screen on top (back goes to where you were)                                       |
+| `router.navigate(path)` | goes to that route; if it already exists in history, **goes back to it** instead of stacking a copy |
+| `router.back()`         | one step back                                                                                       |
+
+We `push` to open a collection, and `navigate('/')` to return to the Request tab after loading a request.
+
+### Idea 7 — A reusable custom hook: `useFocusData`
+
+History and two new screens all needed: load on focus + ignore late results + loading/error state + retry. Instead of copying that 3 times:
+
+```ts
+const fetchHistory = useCallback(() => listHistory(db), [db]);
+const { data, setData, error, reload } = useFocusData(fetchHistory);
+```
+
+- **Generic** `useFocusData<T>` works for any data type.
+- The fetcher must be wrapped in **`useCallback`**: otherwise it's a new function every render → the hook would reload forever.
+- **DRY** (don't repeat yourself): fix a bug once, all screens get it.
+
+Same idea for the UI: `LoadingState`, `ErrorState`, `EmptyState` in `ScreenStates.tsx`.
+
+### Idea 8 — Modals & our own dialogs
+
+`Alert.alert` is great for confirmations (we use it for delete), but **`Alert.prompt` (text input) is iOS-only**. So we built:
+
+- **`Dialog`** = React Native `<Modal transparent>` + dimmed backdrop (tap to close) + card. `onRequestClose` handles the **Android back button**. A `KeyboardAvoidingView` inside keeps inputs above the keyboard.
+- **`TextPromptDialog`** = Dialog + Input + validation + Cancel/Confirm.
+- Parent shows it with `{prompt && <TextPromptDialog ... />}` → **mounted only while open**, so its state starts fresh each time (no stale text from last time).
+
+A small **discriminated union** describes which dialog is open:
+
+```ts
+type Prompt = { mode: 'create' } | { mode: 'rename'; collection: Collection } | null;
+```
+
+TypeScript knows `prompt.collection` exists **only** when `mode === 'rename'`.
+
+### Idea 9 — Header buttons with `navigation.setOptions`
+
+```tsx
+const navigation = useNavigation();
+useLayoutEffect(() => {
+  navigation.setOptions({
+    headerRight: () => <Pressable onPress={() => setSaveOpen(true)}>…</Pressable>,
+  });
+}, [navigation]);
+```
+
+A screen can configure its own navigator header. `useLayoutEffect` runs **before paint**, so the button doesn't flicker in.
+
+### Idea 10 — Validation in pure functions
+
+`validateName()` (required, max 60 chars) and `defaultRequestName()` ("GET /posts/1") are **pure** → unit tested with tables of inputs. The dialogs just call them and show the message.
+
+`useState(getRequestSnapshot)` — passing the **function** (not calling it) = **lazy initial state**: runs once when the dialog opens, so we save exactly the request you saw.
+
+### Not built (on purpose)
+
+- **Nested folders** (blueprint): would need a `parent_id` column pointing to `collections` (a self-referencing foreign key) and recursive UI. Flat collections cover the real need; nesting can come later.
+- **Update a saved request in place**: for now "save" always creates a new entry.
+
+### 🎤 Interview-ready
+
+- **"What's a foreign key and ON DELETE CASCADE?"** — "A column that must reference an existing row in another table, enforcing integrity. CASCADE deletes child rows automatically when the parent is deleted. In SQLite you must enable `PRAGMA foreign_keys`."
+- **"INNER vs LEFT JOIN?"** — "INNER returns only matching rows; LEFT keeps every row from the left table and fills NULLs where there's no match — e.g. collections with zero requests."
+- **"What's the N+1 problem?"** — "Running one query for a list and then one more per item. Fix it with a JOIN/aggregation or batching."
+- **"How do dynamic routes work in Expo Router?"** — "A file like `[id].tsx` matches any segment; read it with `useLocalSearchParams`. Navigate with `router.push({ pathname, params })`."
+- **"How do you avoid duplicated data-loading logic?"** — "Extract a custom hook (generic over the data type) that handles loading, errors, cancellation and refresh."
+
+### Self-check
+
+<details>
+<summary><b>1. Why <code>LEFT JOIN</code> and not <code>JOIN</code> for the collections list?</b></summary>
+
+An inner JOIN only returns collections that have at least one request, so new empty collections would disappear from the list.
+
+</details>
+
+<details>
+<summary><b>2. What happens without <code>PRAGMA foreign_keys = ON</code>?</b></summary>
+
+SQLite ignores the `REFERENCES` rule: orphan requests could be saved, and deleting a collection would leave its requests behind (no cascade).
+
+</details>
+
+<details>
+<summary><b>3. You open <code>/collection/5</code>. What is <code>id</code>, and what type?</b></summary>
+
+`"5"` — a **string**. URL params are always strings, so we use `Number(id)`.
+
+</details>
+
+<details>
+<summary><b>4. Why must the fetcher passed to <code>useFocusData</code> be wrapped in <code>useCallback</code>?</b></summary>
+
+The hook's effect depends on it. A new function every render would re-run the effect every render → endless reloading.
 
 </details>
 
