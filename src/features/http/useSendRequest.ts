@@ -58,5 +58,14 @@ export function useSendRequest() {
     controllerRef.current?.abort();
   }
 
-  return { send, cancel, loading, response, error };
+  // Forget the last response (used by "New request"). Stops a running request too.
+  function reset() {
+    controllerRef.current?.abort();
+    controllerRef.current = null;
+    setLoading(false);
+    setResponse(null);
+    setError(null);
+  }
+
+  return { send, cancel, reset, loading, response, error };
 }

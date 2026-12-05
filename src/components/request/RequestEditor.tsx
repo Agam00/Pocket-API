@@ -1,12 +1,18 @@
 import { useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { BodyEditor } from '@/components/request/BodyEditor';
 import { KeyValueEditor } from '@/components/request/KeyValueEditor';
+import { Chip } from '@/components/ui/Chip';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { activeRows } from '@/features/http/activeRows';
+import {
+  HEADER_PRESETS,
+  applyHeaderPreset,
+  suggestHeaderNames,
+} from '@/features/typing/headerPresets';
 import { useRequestStore } from '@/store/requestStore';
-import { colors, fontSize } from '@/theme/tokens';
+import { colors, fontSize, spacing } from '@/theme/tokens';
 
 type EditorTab = 'params' | 'headers' | 'body' | 'auth';
 
@@ -64,12 +70,26 @@ function HeadersPanel() {
   const headers = useRequestStore((state) => state.headers);
   const setHeaders = useRequestStore((state) => state.setHeaders);
   return (
-    <KeyValueEditor
-      rows={headers}
-      onChange={setHeaders}
-      keyPlaceholder="Header"
-      emptyText="No headers yet."
-    />
+    <>
+      {/* One tap adds common headers. */}
+      <View style={styles.presets}>
+        {HEADER_PRESETS.map((preset) => (
+          <Chip
+            key={preset.label}
+            label={`+ ${preset.label}`}
+            selected={false}
+            onPress={() => setHeaders(applyHeaderPreset(headers, preset.headers))}
+          />
+        ))}
+      </View>
+      <KeyValueEditor
+        rows={headers}
+        onChange={setHeaders}
+        keyPlaceholder="Header"
+        emptyText="No headers yet."
+        suggestKeys={suggestHeaderNames}
+      />
+    </>
   );
 }
 
@@ -107,4 +127,5 @@ function BodyPanel() {
 const styles = StyleSheet.create({
   hint: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'center' },
   warning: { color: '#B54708', fontSize: fontSize.sm },
+  presets: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
 });

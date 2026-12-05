@@ -46,6 +46,7 @@
 - [Phase 4 — Persistence: History & Collections](#phase-4--persistence-history--collections)
   - [4.1 SQLite + auto-saved history](#41-sqlite--auto-saved-history)
   - [4.2 Collections](#42-collections-foreign-keys-joins-dynamic-routes--dialogs)
+  - [4.3 "Type less"](#43-type-less-making-the-app-easy-to-use-on-a-phone)
 
 ---
 
@@ -3373,6 +3374,131 @@ SQLite ignores the `REFERENCES` rule: orphan requests could be saved, and deleti
 <summary><b>4. Why must the fetcher passed to <code>useFocusData</code> be wrapped in <code>useCallback</code>?</b></summary>
 
 The hook's effect depends on it. A new function every render would re-run the effect every render → endless reloading.
+
+</details>
+
+---
+
+## 4.3 "Type less": making the app easy to use on a phone
+
+Typing on a phone keyboard is the #1 pain of a mobile API client. Goal: **less typing, more tapping.** (Researched what other mobile API apps do: they push "paste instead of type", one-tap headers, header autocomplete.)
+
+### What we built
+
+| Feature                | Where                                    | How it saves effort                                                                            |
+| ---------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| **URL suggestions**    | under the URL field                      | type `jso` → tap `https://jsonplaceholder.typicode.com/posts/1` (from History)                 |
+| **URL quick keys**     | row under the URL while typing           | `Paste` `https://` `/` `?` `&` `=` `.com` `localhost:`                                         |
+| **Paste**              | first quick key                          | puts a copied URL in the field (checks it looks like a URL)                                    |
+| **Curly-quote fix**    | JSON body (as you type + before sending) | `“ ”` → `"` so JSON doesn't break for no visible reason                                        |
+| **Format** button      | JSON body                                | re-indents JSON, or says why it's invalid                                                      |
+| **JSON quick keys**    | under the body while typing              | `{ }` `[ ]` `"` `:` `,` `true` `false` `null` (brackets insert in pairs, cursor in the middle) |
+| **Header suggestions** | header key field                         | type `con` → tap `Content-Type`                                                                |
+| **Header presets**     | top of Headers tab                       | `+ JSON`, `+ Bearer token`, `+ API key`, `+ No cache`                                          |
+| **New request** (⊕)    | Request header, next to 🔖               | clears everything in one tap (asks first if there's something to lose)                         |
+| **Auto-scroll**        | after Send                               | jumps to the response                                                                          |
+| **Send from keyboard** | URL field                                | the keyboard's "Send" key sends the request                                                    |
+
+```
+src/features/typing/textHelpers.ts    ← insertAtSelection, applyUrlKey, looksLikeUrl,
+                                         normalizeSmartQuotes, formatJson, suggestUrls
+src/features/typing/headerPresets.ts  ← COMMON_HEADERS, HEADER_PRESETS, suggestHeaderNames, applyHeaderPreset
+src/hooks/useCursorInsert.ts          ← remembers the cursor so keys insert at the right spot
+src/components/ui/QuickKeys.tsx       ← the row of key buttons
+historyRepo.listRecentUrls()          ← distinct URLs, most recent first
+tests → 108 total
+```
+
+### Idea 1 — Product thinking: find the friction
+
+Before coding, list what's **tedious** for the user, then fix the biggest pains with the smallest changes. Each fix here is small, but together the app feels much faster. Interviewers love hearing _"I noticed users struggle with X, so I did Y"_.
+
+### Idea 2 — Suggestions are **derived**, not stored
+
+```ts
+const suggestions = focused ? suggestUrls(url, recentUrls) : [];
+```
+
+No `suggestions` state — computed during render from what you typed + recent URLs (same "compute, don't store" rule as 1.3). `suggestUrls` ranks "starts with" before "contains", ignores `http(s)://` and case.
+
+The recent URLs come from SQL: `SELECT url, MAX(created_at) ... GROUP BY url ORDER BY ... DESC` = each URL once, most recently used first. Loaded when the field gets focus.
+
+### Idea 3 — Inserting at the cursor (`onSelectionChange`)
+
+To insert `?` where the cursor is (not always at the end), we must **know** where the cursor is:
+
+```ts
+<TextInput onSelectionChange={(e) => (selectionRef.current = e.nativeEvent.selection)} />
+// { start: 7, end: 7 }  → cursor at position 7. start ≠ end → some text is selected.
+```
+
+- Stored in a **ref** (changes constantly, nothing on screen depends on it → no re-renders).
+- After inserting, we set the cursor **once** with the `selection` prop, then hand control back (`undefined`). Controlling the cursor all the time makes typing jumpy on Android.
+- The text math is a **pure function** (`insertAtSelection`) → unit tested, including "replace the selected text" and "stale cursor past the end".
+
+### Idea 4 — Taps that don't close the keyboard
+
+Tapping a quick key or suggestion must **not** dismiss the keyboard. `keyboardShouldPersistTaps="handled"` on the screen's ScrollView (and `"always"` on the QuickKeys row) lets the tap reach the button while the input keeps focus.
+
+### Idea 5 — Smart quotes (a real mobile bug)
+
+iOS (and some Android keyboards) auto-replace `"` with `“` / `”`. JSON only accepts straight quotes → `JSON.parse` fails and the user can't _see_ why. We fix it **twice**:
+
+1. As you type in JSON mode (`normalizeSmartQuotes` in `onChangeText`).
+2. Again in `buildRequestInit` before validating/sending (covers bodies saved earlier).
+
+### Idea 6 — Clipboard
+
+```ts
+const text = (await Clipboard.getStringAsync()).trim();
+if (looksLikeUrl(text)) setUrl(text);
+```
+
+Reading the clipboard only when the user taps **Paste** respects privacy (iOS shows a "pasted from…" notice). `looksLikeUrl` = no spaces + a scheme or a `host.tld` / `localhost` shape.
+
+### Idea 7 — Presets merge, they don't duplicate
+
+`applyHeaderPreset` adds headers, but if `content-type` (any case) already exists it **updates** that row instead of adding a second `Content-Type`. Empty placeholder rows are dropped first. Pure function → tested.
+
+### Idea 8 — `useCallback` for functions used in effects
+
+The ⊕ button's handler is used inside `useLayoutEffect` (to put it in the header). A plain function is new every render → the effect would re-run every render. `useCallback(fn, [reset])` keeps the **same function** until `reset` changes. (The lint rule `react-hooks/exhaustive-deps` pointed this out.)
+
+### Idea 9 — Scroll to a position: `ref` + `onLayout`
+
+```tsx
+<Text onLayout={(e) => (responseY.current = e.nativeEvent.layout.y)}>Response</Text>;
+scrollRef.current?.scrollTo({ y: responseY.current, animated: true });
+```
+
+`onLayout` reports where a view ended up after layout; the ScrollView ref lets us scroll there after Send.
+
+### 🎤 Interview-ready
+
+- **"How would you improve UX of text-heavy mobile forms?"** — "Reduce typing: autocomplete from history, quick-insert keys, paste detection, presets, input normalization (smart quotes), sensible keyboard types and return-key actions, and auto-scrolling to results."
+- **"How do you insert text at the cursor in a TextInput?"** — "Track the selection with `onSelectionChange` in a ref, compute the new text with a pure function, then set `selection` once to place the cursor."
+- **"Why do JSON bodies typed on iPhones fail?"** — "Smart punctuation turns quotes into curly quotes; normalize them before parsing."
+
+### Self-check
+
+<details>
+<summary><b>1. Why is the cursor position kept in a ref, not state?</b></summary>
+
+It changes on every keystroke and tap, but nothing on screen shows it. A ref avoids pointless re-renders.
+
+</details>
+
+<details>
+<summary><b>2. You type <code>h</code>. Which comes first: <code>httpbin.org/json</code> or <code>api.github.com</code>?</b></summary>
+
+`httpbin.org/json` — it _starts with_ "h" (ignoring `https://`), while github only _contains_ an "h".
+
+</details>
+
+<details>
+<summary><b>3. Headers already have <code>content-type: text/plain</code>. You tap "+ JSON". Result?</b></summary>
+
+That row becomes `Content-Type: application/json` (no duplicate), and `Accept: application/json` is added.
 
 </details>
 

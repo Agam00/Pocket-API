@@ -2,8 +2,17 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNavigation } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useLayoutEffect, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type ScrollViewInstance,
+} from 'react-native';
 
 import { RequestBar } from '@/components/request/RequestBar';
 import { RequestEditor } from '@/components/request/RequestEditor';
@@ -11,40 +20,72 @@ import { SaveRequestDialog } from '@/components/request/SaveRequestDialog';
 import { ResponseView } from '@/components/response/ResponseView';
 import { addHistory, shouldSaveToHistory } from '@/features/history/historyRepo';
 import { useSendRequest } from '@/features/http/useSendRequest';
-import { getRequestSnapshot } from '@/store/requestStore';
+import { getRequestSnapshot, useRequestStore } from '@/store/requestStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { colors, fontSize, spacing } from '@/theme/tokens';
 
 export default function RequestScreen() {
   const headerHeight = useHeaderHeight();
   const db = useSQLiteContext();
-  const { send, cancel, loading, response, error } = useSendRequest();
+  const { send, cancel, reset, loading, response, error } = useSendRequest();
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const responseY = useRef(0); // where the "Response" title sits inside the scroll content
   const navigation = useNavigation();
   const [saveOpen, setSaveOpen] = useState(false);
 
-  // Put a bookmark button in this tab's header (top right).
-  // useLayoutEffect runs before the screen is painted, so the button never "pops in".
+  // "New request": clear the editor and the last response. Asks first only if there's
+  // something to lose (sent requests are safe in History anyway).
+  // useCallback keeps the same function between renders, so the header effect below
+  // doesn't re-run for nothing.
+  const confirmNewRequest = useCallback(() => {
+    function startNewRequest() {
+      useRequestStore.getState().reset();
+      reset();
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+    }
+    const { url, body } = useRequestStore.getState();
+    if (url.trim() === '' && body.trim() === '') return startNewRequest();
+    Alert.alert('Start a new request?', 'The current one will be cleared.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'New request', style: 'destructive', onPress: startNewRequest },
+    ]);
+  }, [reset]);
+
+  // Put "New" and "Save" buttons in this tab's header (top right).
+  // useLayoutEffect runs before the screen is painted, so the buttons never "pop in".
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: () => (
-        <Pressable
-          onPress={() => setSaveOpen(true)}
-          hitSlop={8}
-          style={styles.headerButton}
-          accessibilityRole="button"
-          accessibilityLabel="Save request to a collection"
-        >
-          <Ionicons name="bookmark-outline" size={22} color={colors.primary} />
-        </Pressable>
+        <View style={styles.headerButtons}>
+          <Pressable
+            onPress={confirmNewRequest}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="New request"
+          >
+            <Ionicons name="add-circle-outline" size={24} color={colors.primary} />
+          </Pressable>
+          <Pressable
+            onPress={() => setSaveOpen(true)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Save request to a collection"
+          >
+            <Ionicons name="bookmark-outline" size={22} color={colors.primary} />
+          </Pressable>
+        </View>
       ),
     });
-  }, [navigation]);
+  }, [navigation, confirmNewRequest]);
 
   async function handleSend() {
     // Read the latest values at the moment of sending. getState() doesn't subscribe,
     // so this screen doesn't re-render on every keystroke.
     const request = getRequestSnapshot();
     const outcome = await send(request, { timeoutMs: useSettingsStore.getState().timeoutMs });
+
+    // Bring the result into view instead of making the user scroll down to find it.
+    if (outcome) scrollRef.current?.scrollTo({ y: responseY.current, animated: true });
 
     // Auto-save to history. A failed save must never break sending, so we only log it.
     if (outcome && shouldSaveToHistory(outcome)) {
@@ -65,6 +106,7 @@ export default function RequestScreen() {
       keyboardVerticalOffset={headerHeight}
     >
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={styles.content}
         // Lets a tap on a chip or button work even while the keyboard is open.
         keyboardShouldPersistTaps="handled"
@@ -72,7 +114,15 @@ export default function RequestScreen() {
         <RequestBar loading={loading} onSend={handleSend} onCancel={cancel} />
         <RequestEditor />
 
-        <Text style={styles.sectionTitle}>Response</Text>
+        <Text
+          style={styles.sectionTitle}
+          // onLayout tells us where this title ended up, so we can scroll to it later.
+          onLayout={(event) => {
+            responseY.current = event.nativeEvent.layout.y;
+          }}
+        >
+          Response
+        </Text>
         <ResponseView loading={loading} response={response} error={error} />
       </ScrollView>
 
@@ -89,7 +139,12 @@ export default function RequestScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, gap: spacing.md },
-  headerButton: { paddingHorizontal: spacing.lg },
+  headerButtons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.lg,
+    paddingHorizontal: spacing.lg,
+  },
   sectionTitle: {
     color: colors.text,
     fontSize: fontSize.lg,

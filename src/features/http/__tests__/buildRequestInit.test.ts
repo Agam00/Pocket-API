@@ -59,3 +59,12 @@ describe('buildRequestInit', () => {
     expect(result.headers).toEqual({});
   });
 });
+
+describe('buildRequestInit — phone keyboards', () => {
+  it('fixes curly quotes in a JSON body before checking and sending it', () => {
+    const result = buildRequestInit(
+      makeConfig({ method: 'POST', bodyType: 'json', body: '{“title”: “hi”}' }),
+    );
+    expect(result.body).toBe('{"title": "hi"}');
+  });
+});

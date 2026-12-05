@@ -1,11 +1,21 @@
-import { ScrollView, StyleSheet, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Input } from '@/components/ui/Input';
+import { QuickKeys } from '@/components/ui/QuickKeys';
+import { listRecentUrls } from '@/features/history/historyRepo';
+import { applyUrlKey, looksLikeUrl, suggestUrls } from '@/features/typing/textHelpers';
+import { useCursorInsert } from '@/hooks/useCursorInsert';
 import { useRequestStore } from '@/store/requestStore';
-import { spacing } from '@/theme/tokens';
+import { colors, fontSize, radius, spacing } from '@/theme/tokens';
 import { HTTP_METHODS, METHOD_COLORS } from '@/types/http';
+
+const PASTE = 'Paste';
+const URL_KEYS = [PASTE, 'https://', '/', '?', '&', '=', '.com', 'localhost:'] as const;
 
 type RequestBarProps = {
   loading: boolean;
@@ -13,7 +23,7 @@ type RequestBarProps = {
   onCancel: () => void;
 };
 
-// Method chips + URL + Send/Cancel.
+// Method chips + URL (with suggestions and quick keys) + Send/Cancel.
 export function RequestBar({ loading, onSend, onCancel }: RequestBarProps) {
   // Each selector picks ONE thing. This component re-renders only when the method or the URL
   // changes, not when you type in a header or the body.
@@ -21,6 +31,32 @@ export function RequestBar({ loading, onSend, onCancel }: RequestBarProps) {
   const url = useRequestStore((state) => state.url);
   const setMethod = useRequestStore((state) => state.setMethod);
   const setUrl = useRequestStore((state) => state.setUrl);
+
+  const db = useSQLiteContext();
+  const [focused, setFocused] = useState(false);
+  const [recentUrls, setRecentUrls] = useState<string[]>([]);
+  const cursor = useCursorInsert(url, setUrl);
+
+  // Suggestions are computed from what you typed + your history. Nothing to store.
+  const suggestions = focused ? suggestUrls(url, recentUrls) : [];
+
+  function handleFocus() {
+    setFocused(true);
+    // Refresh the recent URLs each time the field is focused (cheap: one small query).
+    listRecentUrls(db)
+      .then(setRecentUrls)
+      .catch(() => setRecentUrls([]));
+  }
+
+  async function handleKey(key: string) {
+    if (key !== PASTE) {
+      cursor.apply((text, selection) => applyUrlKey(text, selection, key));
+      return;
+    }
+    const clipboard = (await Clipboard.getStringAsync()).trim();
+    if (looksLikeUrl(clipboard)) setUrl(clipboard);
+    else Alert.alert('Nothing to paste', "Your clipboard doesn't contain a URL.");
+  }
 
   return (
     <>
@@ -45,8 +81,15 @@ export function RequestBar({ loading, onSend, onCancel }: RequestBarProps) {
           style={styles.urlInput}
           value={url}
           onChangeText={setUrl}
+          {...cursor.inputProps}
+          onFocus={handleFocus}
+          onBlur={() => setFocused(false)}
           placeholder="https://api.example.com/users"
           keyboardType="url"
+          returnKeyType="send"
+          onSubmitEditing={() => {
+            if (!loading && url.trim() !== '') onSend();
+          }}
           accessibilityLabel="Request URL"
         />
         {loading ? (
@@ -60,6 +103,26 @@ export function RequestBar({ loading, onSend, onCancel }: RequestBarProps) {
           />
         )}
       </View>
+
+      {focused && <QuickKeys keys={URL_KEYS} onKey={handleKey} />}
+
+      {suggestions.length > 0 && (
+        <View style={styles.suggestions} accessibilityLabel="URL suggestions">
+          {suggestions.map((suggestion) => (
+            <Pressable
+              key={suggestion}
+              onPress={() => setUrl(suggestion)}
+              accessibilityRole="button"
+              accessibilityLabel={`Use ${suggestion}`}
+              style={({ pressed }) => [styles.suggestion, pressed && styles.pressed]}
+            >
+              <Text style={styles.suggestionText} numberOfLines={1}>
+                {suggestion}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
     </>
   );
 }
@@ -68,4 +131,18 @@ const styles = StyleSheet.create({
   methods: { gap: spacing.sm },
   urlRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
   urlInput: { flex: 1 },
+  suggestions: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+  },
+  suggestion: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  pressed: { backgroundColor: colors.surface },
+  suggestionText: { color: colors.text, fontSize: fontSize.sm },
 });

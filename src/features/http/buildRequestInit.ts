@@ -1,5 +1,7 @@
 import type { BodyType } from '@/types/http';
 
+import { normalizeSmartQuotes } from '@/features/typing/textHelpers';
+
 import { activeRows } from './activeRows';
 import { RequestError, type RequestConfig } from './types';
 
@@ -49,14 +51,16 @@ function buildBody(config: RequestConfig): string | undefined {
 
     case 'json': {
       if (config.body.trim() === '') return undefined;
+      // Phone keyboards may have inserted curly quotes (“ ”). JSON needs straight ones.
+      const json = normalizeSmartQuotes(config.body);
       // Catch typos *before* sending, so the user gets a clear message.
       try {
-        JSON.parse(config.body);
+        JSON.parse(json);
       } catch (error) {
         const reason = error instanceof Error ? error.message : 'Unknown error';
         throw new RequestError('invalid-json', `Body is not valid JSON: ${reason}`);
       }
-      return config.body;
+      return json;
     }
 
     case 'raw':

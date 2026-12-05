@@ -97,3 +97,16 @@ export async function deleteHistory(db: SQLiteDatabase, id: number): Promise<voi
 export async function clearHistory(db: SQLiteDatabase): Promise<void> {
   await db.runAsync('DELETE FROM history');
 }
+
+// Distinct URLs, most recently used first. Feeds the URL suggestions.
+export async function listRecentUrls(db: SQLiteDatabase, limit = 100): Promise<string[]> {
+  const rows = await db.getAllAsync<{ url: string }>(
+    `SELECT url, MAX(created_at) AS last_used
+     FROM history
+     GROUP BY url
+     ORDER BY last_used DESC
+     LIMIT ?`,
+    limit,
+  );
+  return rows.map((row) => row.url);
+}
