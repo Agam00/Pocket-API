@@ -1,6 +1,13 @@
 import { makeConfig, row } from '@/features/http/__fixtures__/requests';
+import { NO_AUTH } from '@/types/http';
 
-import { findVariables, resolveRequest, resolveText, variablesFromRows } from '../variables';
+import {
+  findVariables,
+  maskSecrets,
+  resolveRequest,
+  resolveText,
+  variablesFromRows,
+} from '../variables';
 
 const vars = { baseUrl: 'https://api.dev.com', token: 'abc123', id: '7' };
 
@@ -83,5 +90,27 @@ describe('resolveRequest', () => {
       headers: [row('Authorization', '{{token2}}'), row('X-Host', '{{host}}')],
     });
     expect(resolveRequest(request, vars).missing).toEqual(['host', 'token2']);
+  });
+});
+
+describe('resolveRequest: auth', () => {
+  it('resolves only the fields of the selected auth type', () => {
+    const request = makeConfig({
+      auth: { ...NO_AUTH, type: 'bearer', token: '{{token}}', password: '{{unused}}' },
+    });
+    const { request: resolved, missing } = resolveRequest(request, { token: 'abc' });
+    expect(resolved.auth.token).toBe('abc');
+    expect(missing).toEqual([]); // {{unused}} belongs to Basic, which isn't selected
+  });
+
+  it('reports a missing variable in auth', () => {
+    const request = makeConfig({ auth: { ...NO_AUTH, type: 'basic', password: '{{pw}}' } });
+    expect(resolveRequest(request, {}).missing).toEqual(['pw']);
+  });
+});
+
+describe('maskSecrets', () => {
+  it('hides secret values only', () => {
+    expect(maskSecrets({ a: '1', token: 'abc' }, ['token'])).toEqual({ a: '1', token: '•••' });
   });
 });

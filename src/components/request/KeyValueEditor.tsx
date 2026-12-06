@@ -16,6 +16,8 @@ type KeyValueEditorProps = {
   emptyText?: string;
   // Optional autocomplete for the key field: given what was typed, return suggestions.
   suggestKeys?: (input: string) => string[];
+  // Hide values like a password field (dots), with an eye button to peek. For secrets.
+  secureValues?: boolean;
 };
 
 // Edits a list of key/value rows. It keeps no state of its own:
@@ -27,7 +29,9 @@ export function KeyValueEditor({
   valuePlaceholder = 'Value',
   emptyText = 'Nothing here yet.',
   suggestKeys,
+  secureValues = false,
 }: KeyValueEditorProps) {
+  const [revealed, setRevealed] = useState(false);
   // Which row's KEY field has focus (only that row shows suggestions).
   const [focusedKeyRow, setFocusedKeyRow] = useState<string | null>(null);
 
@@ -80,6 +84,7 @@ export function KeyValueEditor({
                 value={row.value}
                 onChangeText={(value) => updateRow(row.id, { value })}
                 placeholder={valuePlaceholder}
+                secureTextEntry={secureValues && !revealed}
                 accessibilityLabel={`Value, row ${index + 1}`}
               />
 
@@ -108,13 +113,23 @@ export function KeyValueEditor({
         );
       })}
 
-      <Button title="+ Add" variant="secondary" onPress={addRow} accessibilityLabel="Add row" />
+      <View style={styles.footer}>
+        <Button title="+ Add" variant="secondary" onPress={addRow} accessibilityLabel="Add row" />
+        {secureValues && rows.length > 0 && (
+          <Button
+            title={revealed ? 'Hide values' : 'Show values'}
+            variant="secondary"
+            onPress={() => setRevealed((value) => !value)}
+          />
+        )}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { gap: spacing.sm },
+  footer: { flexDirection: 'row', gap: spacing.sm },
   rowGroup: { gap: spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, paddingLeft: 30 },

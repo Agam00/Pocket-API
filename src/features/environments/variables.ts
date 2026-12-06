@@ -16,6 +16,13 @@ export function variablesFromRows(rows: KeyValue[]): Variables {
   return variables;
 }
 
+// For showing values on screen: secret ones become "•••". Sending uses the real values.
+export function maskSecrets(variables: Variables, secretNames: string[]): Variables {
+  const masked = { ...variables };
+  for (const name of secretNames) masked[name] = '•••';
+  return masked;
+}
+
 // "{{baseUrl}}/users/{{id}}" → ["baseUrl", "id"]  (each name once, in order)
 export function findVariables(text: string): string[] {
   const names = new Set<string>();
@@ -38,7 +45,7 @@ export function resolveText(
   return { text: result, missing: [...missing] };
 }
 
-// Resolve variables everywhere in a request: URL, params, headers, body and form fields.
+// Resolve variables everywhere in a request: URL, params, headers, body, form fields and auth.
 // Returns a NEW request (the original, with its {{placeholders}}, is untouched — that's what
 // History and Collections keep) plus every variable that had no value.
 export function resolveRequest(
@@ -60,6 +67,20 @@ export function resolveRequest(
     );
   }
 
+  // Only the fields of the selected auth type are sent, so only those need values.
+  function resolveAuth(auth: RequestConfig['auth']): RequestConfig['auth'] {
+    switch (auth.type) {
+      case 'bearer':
+        return { ...auth, token: resolve(auth.token) };
+      case 'basic':
+        return { ...auth, username: resolve(auth.username), password: resolve(auth.password) };
+      case 'api-key':
+        return { ...auth, keyName: resolve(auth.keyName), keyValue: resolve(auth.keyValue) };
+      case 'none':
+        return auth;
+    }
+  }
+
   const usesBody = request.bodyType === 'json' || request.bodyType === 'raw';
   const resolved: RequestConfig = {
     ...request,
@@ -69,6 +90,7 @@ export function resolveRequest(
     body: usesBody ? resolve(request.body) : request.body,
     formFields:
       request.bodyType === 'form-urlencoded' ? resolveRows(request.formFields) : request.formFields,
+    auth: resolveAuth(request.auth),
   };
 
   return { request: resolved, missing: [...missing] };

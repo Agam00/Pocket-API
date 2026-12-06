@@ -49,6 +49,7 @@
   - [4.3 "Type less"](#43-type-less-making-the-app-easy-to-use-on-a-phone)
 - [Phase 5 — Environments, Auth & Security](#phase-5--environments-auth--security)
   - [5.1 Environments and `{{variables}}`](#51-environments-and-variables)
+  - [5.2 Auth tab + encrypted secrets](#52-auth-tab--encrypted-secrets)
 
 ---
 
@@ -3637,6 +3638,188 @@ Yes. Disabled rows aren't sent, so their variables aren't required.
 <summary><b>3. Why keep the active id in settingsStore but the variables in environmentStore?</b></summary>
 
 The id is a tiny preference that must persist (kv-store). The variables live in SQLite and are loaded into memory for instant use; persisting them twice would risk them getting out of sync.
+
+</details>
+
+---
+
+## 5.2 Auth tab + encrypted secrets
+
+**Goal:** stop typing `Authorization: Bearer eyJhbGci…` by hand, and stop leaving tokens in a plain file.
+
+**What we built**
+
+- **Auth tab** with 4 choices: No auth · Bearer token · Basic · API key (in a header **or** a query param).
+- **Secrets 🔒** section in each environment. Values there are **encrypted** with `expo-secure-store` and never go into SQLite.
+- Secrets show as `•••` in the URL preview, with a **Show values** button in the editor.
+- A note when the Auth tab **replaces** a header you added yourself, and a tip when you type a raw token instead of `{{token}}`.
+
+| File                                       | Job                                                          |
+| ------------------------------------------ | ------------------------------------------------------------ |
+| `src/types/http.ts`                        | `Auth` type + `NO_AUTH`                                      |
+| `src/features/http/applyAuth.ts`           | Auth → a header/param (`authEntry`, `applyAuth`, `toBase64`) |
+| `src/features/http/defaults.ts`            | `EMPTY_REQUEST`, `normalizeRequest` for old saved data       |
+| `src/features/environments/secretsRepo.ts` | Read/write secrets in SecureStore                            |
+| `src/components/request/AuthPanel.tsx`     | The Auth tab UI                                              |
+| `src/app/environments/[id].tsx`            | New Secrets section                                          |
+
+---
+
+### Idea 1 — The 3 common auth styles (all are "just a header")
+
+Servers need to know **who** is calling. Analogy: a club entrance.
+
+| Type        | What's sent                          | Analogy                                                                                                    |
+| ----------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| **Bearer**  | `Authorization: Bearer abc123`       | A wristband: "whoever _bears_ (holds) it gets in". The token usually came from a login call (often a JWT). |
+| **Basic**   | `Authorization: Basic dXNlcjpwYXNz`  | Saying your name + password at the door every time.                                                        |
+| **API key** | `x-api-key: k1` **or** `?api_key=k1` | A membership card number. Common for public APIs (weather, maps).                                          |
+
+So the Auth tab adds **no new networking**. It's a form that writes one header (or param) for you at Send time:
+
+```ts
+// applyAuth.ts (simplified)
+case 'bearer':  return { in: 'header', key: 'Authorization', value: `Bearer ${auth.token}` };
+case 'basic':   return { in: 'header', key: 'Authorization', value: `Basic ${toBase64(`${user}:${pass}`)}` };
+case 'api-key': return { in: auth.keyIn, key: auth.keyName, value: auth.keyValue };
+```
+
+> ⚠ API key in a **query param** ends up in server logs and browser history (URLs get logged everywhere). Prefer a header when the API allows it.
+
+### Idea 2 — Base64 is encoding, NOT encryption
+
+`dXNlcjpwYXNz` looks scrambled, but anyone can decode it back to `user:pass` in one line. Base64 only turns any bytes into safe letters for a header. **Basic auth is only safe over `https`**, which encrypts the whole request.
+
+|                                         | Reversible by anyone? | Needs a key? | Purpose                                                 |
+| --------------------------------------- | --------------------- | ------------ | ------------------------------------------------------- |
+| Encoding (base64, URL encoding)         | ✅ yes                | no           | Make data fit a format                                  |
+| Encryption (AES, what SecureStore uses) | ❌ only with the key  | yes          | Keep data secret                                        |
+| Hashing (SHA-256, bcrypt)               | ❌ never (one-way)    | no           | Check a value without storing it (passwords on servers) |
+
+**The UTF-8 trap.** `btoa()` only accepts characters 0–255. `btoa('pässwörd€')` **throws**. So we first turn the text into UTF-8 **bytes**, then base64 the bytes:
+
+```ts
+export function toBase64(text: string): string {
+  const bytes = new TextEncoder().encode(text); // "€" → 3 bytes: E2 82 AC
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte); // each byte → a 0–255 char
+  return btoa(binary);
+}
+```
+
+### Idea 3 — Order of steps at Send time
+
+```
+request (with {{token}})
+  → resolveRequest   fill {{variables}}, including auth fields   (5.1)
+  → applyAuth        auth → Authorization header / ?api_key       (new)
+  → buildUrl + buildRequestInit                                   (2.1)
+  → fetch
+```
+
+- **Resolve first**, so `Bearer {{token}}` becomes `Bearer abc123` _before_ the header is built.
+- Only the **selected** auth type is resolved. A stale `{{pw}}` in the Basic fields doesn't block a Bearer request (same idea as disabled rows in 5.1).
+- `applyAuth` returns a **new** request. The stored one still says `{{token}}`.
+
+**Conflict rule:** if Headers already has an enabled `Authorization` (any case: `authorization` too), the Auth tab **wins** and that row is dropped. The panel tells you this happens, so it's never a surprise. Query params are compared **case-sensitively**, because `?Key` and `?key` are different params, while header names are case-insensitive.
+
+### Idea 4 — Where should a token live? SQLite vs SecureStore
+
+|                                         | SQLite (`pocket-api.db`) | SecureStore                                                                                       |
+| --------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------- |
+| What it is                              | A normal file            | OS vault: **Android Keystore** / **iOS Keychain**                                                 |
+| Readable from a backup or rooted phone? | Yes, plain text          | Bytes are encrypted; the key never leaves the OS vault                                            |
+| Good for                                | Lots of data, queries    | Small secrets (tokens, passwords)                                                                 |
+| Limits                                  | Big                      | Small values (some iOS versions refused > ~2 KB), async calls, key names only `A-Z a-z 0-9 . - _` |
+| Uninstall                               | Deleted                  | Deleted on Android; iOS _may_ keep it (don't rely on it)                                          |
+
+Analogy: SQLite is your **notebook**, and SecureStore is the **bank locker**. You don't keep a whole notebook in a locker, and you don't write your PIN in the notebook.
+
+**Our design:**
+
+- Each environment has normal **Variables** (in SQLite) and **Secrets** (in SecureStore).
+- All secrets of one environment are stored as **one** encrypted JSON entry, under the key `env-secrets.<id>`.
+- When the environment loads, both are merged. On the same name, the secret wins:
+
+```ts
+variables: { ...variablesFromRows(environment.variables), ...secretVariables }, // later spread wins
+```
+
+- The request (and therefore History and Collections) stores only `{{token}}`. **The token value is never written to SQLite.** That meets the blueprint's goal: "Tokens are not visible in the SQLite file".
+
+⚠ If you type the real token straight into the Auth tab, it _does_ get saved in History. That's why the panel shows the 🔒 tip.
+
+**Save order matters.** In the environment editor we save secrets **first**, then SQLite. If SecureStore refuses (for example, a value too big), we show the error and nothing is half-saved.
+
+### Idea 5 — Adding a field without a migration (`normalizeRequest`)
+
+History and Collections store the request as **JSON** (`request_json`). Rows saved before today have **no `auth` key**. Options:
+
+1. A SQL migration that rewrites every row: heavy, risky.
+2. **Fill defaults when reading** ✅:
+
+```ts
+export function normalizeRequest(stored: Partial<RequestConfig>): RequestConfig {
+  return { ...EMPTY_REQUEST, ...stored, auth: { ...NO_AUTH, ...stored.auth } };
+}
+```
+
+Used in `rowToEntry`, `rowToSavedRequest` and `loadRequest`. This is called **schema evolution** or "defaults on read". It's the same trick mobile apps use for persisted state (zustand's `persist` has `version` + `migrate` for this). Rule of thumb: **new optional fields → defaults on read; renamed or removed columns → real migration.**
+
+### Idea 6 — Keeping every field when switching type
+
+`Auth` keeps **all** fields (token, username, password, keyName…), not only the selected type's. Switch Bearer → Basic → Bearer and your token is still there. Only the selected type is **sent**. `setAuth` takes a **partial** update:
+
+```ts
+setAuth: (changes) => set((state) => ({ auth: { ...state.auth, ...changes } })),
+// setAuth({ token: 'x' }) changes only the token
+```
+
+### Idea 7 — Masking on screen
+
+- `secureTextEntry` on a `TextInput` shows dots, with a **Show/Hide** toggle for checking typos.
+- `maskSecrets(variables, secretNames)` swaps secret values for `•••` **only for display** (the URL preview). Sending uses the real values. Screen-sharing or a person behind you shouldn't see a token.
+
+### Idea 8 — Testing native modules with `jest.mock`
+
+SecureStore is native code that doesn't exist in Node. `jest.mock('expo-secure-store', …)` replaces it with an in-memory `Map`, so `secretsRepo` logic (dropping empty rows, deleting when empty) is still tested. Pure functions (`toBase64`, `authEntry`, `applyAuth`) need no mocks at all, which is why the logic lives in them and not in components.
+
+Tests now: **153** (+32).
+
+### 🎤 Interview-ready
+
+- **"Bearer vs Basic vs API key?"** All three are credentials in a header. Basic sends base64 `user:pass` on every request. Bearer sends a token obtained from a login, and it can expire or be revoked without changing the password. An API key identifies the calling app, not a user.
+- **"Is base64 secure?"** No. It's encoding, reversible by anyone. Security comes from HTTPS (encryption in transit).
+- **"Where do you store tokens in React Native?"** Keychain/Keystore via `expo-secure-store` or `react-native-keychain`. Never AsyncStorage or SQLite in plain text. Keep values small; store references (`{{token}}`) elsewhere.
+- **"How do you add a field to persisted data without breaking old users?"** Make it optional and fill a default on read (or version + migrate). Never assume old data has the new shape.
+
+### Self-check
+
+<details>
+<summary><b>1. A Basic auth password is <code>pässwörd</code>. Why can't we just call <code>btoa('user:pässwörd')</code>?</b></summary>
+
+`btoa` only accepts characters with code 0–255. Characters outside that (like `€`) throw an error, and others encode as Latin-1 rather than the UTF-8 servers expect. Encode to UTF-8 bytes with `TextEncoder` first, then base64.
+
+</details>
+
+<details>
+<summary><b>2. Headers tab has <code>authorization: Bearer old</code> and the Auth tab has Bearer <code>new</code>. What is sent?</b></summary>
+
+Only `Authorization: Bearer new`. The Auth tab wins (case-insensitive match), and the panel warns you.
+
+</details>
+
+<details>
+<summary><b>3. You put <code>token</code> in Secrets and use <code>{{token}}</code> in the Auth tab. What's in the History row in SQLite?</b></summary>
+
+`"token":"{{token}}"`, only the placeholder. The real value exists only in SecureStore (encrypted) and in memory while sending.
+
+</details>
+
+<details>
+<summary><b>4. Why does an old History item (from before Auth existed) still open fine?</b></summary>
+
+`parseStoredRequest` → `normalizeRequest` fills the missing `auth` with `NO_AUTH` when reading.
 
 </details>
 

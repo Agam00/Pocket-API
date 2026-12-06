@@ -15,6 +15,7 @@ import {
   updateEnvironment,
   type Environment,
 } from '@/features/environments/environmentsRepo';
+import { deleteSecrets, loadSecrets, saveSecrets } from '@/features/environments/secretsRepo';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { colors, fontSize, spacing } from '@/theme/tokens';
@@ -32,17 +33,19 @@ export default function EnvironmentScreen() {
   const [loaded, setLoaded] = useState<Environment | null | undefined>(undefined);
   const [name, setName] = useState('');
   const [variables, setVariables] = useState<KeyValue[]>([]);
+  const [secrets, setSecrets] = useState<KeyValue[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    getEnvironment(db, environmentId)
-      .then((environment) => {
+    Promise.all([getEnvironment(db, environmentId), loadSecrets(environmentId)])
+      .then(([environment, savedSecrets]) => {
         if (!active) return;
         setLoaded(environment);
         if (environment) {
           setName(environment.name);
           setVariables(environment.variables);
+          setSecrets(savedSecrets);
         }
       })
       .catch((err: unknown) => active && setError(String(err)));
@@ -56,11 +59,17 @@ export default function EnvironmentScreen() {
     if (problem) return setError(`Name: ${problem}`);
 
     const saved = { name: name.trim(), variables };
-    await updateEnvironment(db, environmentId, saved);
+    try {
+      // Secrets first: if the secure store refuses, nothing is half-saved.
+      await saveSecrets(environmentId, secrets);
+      await updateEnvironment(db, environmentId, saved);
+    } catch (err) {
+      return setError(`Could not save: ${String(err)}`);
+    }
 
     // If this is the active environment, refresh the variables the Request screen uses.
     if (useSettingsStore.getState().activeEnvironmentId === environmentId && loaded) {
-      useEnvironmentStore.getState().setActive({ ...loaded, ...saved });
+      useEnvironmentStore.getState().setActive({ ...loaded, ...saved }, secrets);
     }
     router.back();
   }
@@ -76,6 +85,7 @@ export default function EnvironmentScreen() {
           style: 'destructive',
           onPress: async () => {
             await deleteEnvironment(db, environmentId);
+            await deleteSecrets(environmentId).catch(() => {});
             if (useSettingsStore.getState().activeEnvironmentId === environmentId) {
               useSettingsStore.getState().setActiveEnvironmentId(null);
             }
@@ -127,6 +137,21 @@ export default function EnvironmentScreen() {
           keyPlaceholder="Variable"
           valuePlaceholder="Value"
           emptyText="No variables yet."
+        />
+
+        <Text style={styles.label}>Secrets 🔒</Text>
+        <Text style={styles.help}>
+          For tokens, passwords and API keys. Used exactly like variables ({'{{token}}'}), but
+          encrypted on this phone and never written to the app database. History and collections
+          keep only {'{{token}}'}, never the value.
+        </Text>
+        <KeyValueEditor
+          rows={secrets}
+          onChange={setSecrets}
+          keyPlaceholder="Secret"
+          valuePlaceholder="Value"
+          emptyText="No secrets yet."
+          secureValues
         />
 
         {error && <Text style={styles.error}>{error}</Text>}

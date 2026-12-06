@@ -2,11 +2,12 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect } from 'react';
 
 import { getEnvironment } from '@/features/environments/environmentsRepo';
+import { loadSecrets } from '@/features/environments/secretsRepo';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { useSettingsStore } from '@/store/settingsStore';
 
 // Renders nothing. Whenever the chosen environment id changes (or the app starts), it loads
-// that environment from the database into the in-memory environmentStore.
+// that environment (and its secrets) into the in-memory environmentStore.
 export function ActiveEnvironmentLoader() {
   const db = useSQLiteContext();
   const activeId = useSettingsStore((state) => state.activeEnvironmentId);
@@ -18,10 +19,11 @@ export function ActiveEnvironmentLoader() {
       return;
     }
     let active = true;
-    getEnvironment(db, activeId)
-      .then((environment) => {
+    // Plain variables from SQLite + secret ones from SecureStore, loaded in parallel.
+    Promise.all([getEnvironment(db, activeId), loadSecrets(activeId).catch(() => [])])
+      .then(([environment, secrets]) => {
         if (!active) return;
-        setActive(environment);
+        setActive(environment, secrets);
         // It was deleted? Forget the stale id.
         if (!environment) useSettingsStore.getState().setActiveEnvironmentId(null);
       })

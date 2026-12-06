@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { splitUrl } from '@/features/http/urlParams';
+import { parseStoredRequest } from '@/features/http/defaults';
 import type { RequestConfig } from '@/features/http/types';
 
 // All SQL for collections and saved requests lives here (repository pattern, like historyRepo).
@@ -65,7 +66,7 @@ export function rowToSavedRequest(row: SavedRequestRow): SavedRequest {
     id: row.id,
     collectionId: row.collection_id,
     name: row.name,
-    request: JSON.parse(row.request_json) as RequestConfig,
+    request: parseStoredRequest(row.request_json),
     createdAt: row.created_at,
   };
 }

@@ -30,3 +30,28 @@ export function createKeyValue(): KeyValue {
 // Multipart (file upload) is added in Phase 6.
 export const BODY_TYPES = ['none', 'json', 'raw', 'form-urlencoded'] as const;
 export type BodyType = (typeof BODY_TYPES)[number];
+
+// Auth tab. Every field is kept even when another type is selected, so switching
+// Bearer → Basic → Bearer doesn't lose what you typed.
+export const AUTH_TYPES = ['none', 'bearer', 'basic', 'api-key'] as const;
+export type AuthType = (typeof AUTH_TYPES)[number];
+
+export type Auth = {
+  type: AuthType;
+  token: string; // bearer
+  username: string; // basic
+  password: string; // basic
+  keyName: string; // api-key, e.g. "x-api-key"
+  keyValue: string; // api-key
+  keyIn: 'header' | 'query'; // api-key: where it goes
+};
+
+export const NO_AUTH: Auth = {
+  type: 'none',
+  token: '',
+  username: '',
+  password: '',
+  keyName: '',
+  keyValue: '',
+  keyIn: 'header',
+};

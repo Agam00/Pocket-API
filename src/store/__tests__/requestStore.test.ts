@@ -52,4 +52,18 @@ describe('requestStore', () => {
   it('getRequestSnapshot returns data only, without the action functions', () => {
     expect(Object.values(getRequestSnapshot()).some((v) => typeof v === 'function')).toBe(false);
   });
+
+  it('setAuth changes one field and keeps the others', () => {
+    store().setAuth({ type: 'basic', username: 'me' });
+    store().setAuth({ password: 'pw' });
+    expect(store().auth).toMatchObject({ type: 'basic', username: 'me', password: 'pw' });
+  });
+
+  it('loading an old saved request (no auth) resets auth to none', () => {
+    store().setAuth({ type: 'bearer', token: 't' });
+    const { auth: _auth, ...old } = makeConfig({ url: 'https://old.dev' });
+    store().loadRequest(old as never);
+    expect(store().auth.type).toBe('none');
+    expect(store().url).toBe('https://old.dev');
+  });
 });

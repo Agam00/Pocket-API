@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { AuthPanel } from '@/components/request/AuthPanel';
 import { BodyEditor } from '@/components/request/BodyEditor';
 import { KeyValueEditor } from '@/components/request/KeyValueEditor';
 import { Chip } from '@/components/ui/Chip';
@@ -12,7 +13,7 @@ import {
   suggestHeaderNames,
 } from '@/features/typing/headerPresets';
 import { useRequestStore } from '@/store/requestStore';
-import { colors, fontSize, spacing } from '@/theme/tokens';
+import { fontSize, spacing } from '@/theme/tokens';
 
 type EditorTab = 'params' | 'headers' | 'body' | 'auth';
 
@@ -29,6 +30,7 @@ export function RequestEditor() {
   // so editing a header's *value* doesn't re-render this component.
   const paramCount = useRequestStore((state) => activeRows(state.params).length);
   const headerCount = useRequestStore((state) => activeRows(state.headers).length);
+  const authType = useRequestStore((state) => state.auth.type);
 
   return (
     <>
@@ -37,7 +39,7 @@ export function RequestEditor() {
           { value: 'params', label: withCount('Params', paramCount) },
           { value: 'headers', label: withCount('Headers', headerCount) },
           { value: 'body', label: 'Body' },
-          { value: 'auth', label: 'Auth' },
+          { value: 'auth', label: authType === 'none' ? 'Auth' : 'Auth ✓' },
         ]}
         value={tab}
         onChange={setTab}
@@ -46,7 +48,7 @@ export function RequestEditor() {
       {tab === 'params' && <ParamsPanel />}
       {tab === 'headers' && <HeadersPanel />}
       {tab === 'body' && <BodyPanel />}
-      {tab === 'auth' && <Text style={styles.hint}>Auth settings come in Phase 5.</Text>}
+      {tab === 'auth' && <AuthPanel />}
     </>
   );
 }
@@ -125,7 +127,6 @@ function BodyPanel() {
 }
 
 const styles = StyleSheet.create({
-  hint: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'center' },
   warning: { color: '#B54708', fontSize: fontSize.sm },
   presets: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
 });

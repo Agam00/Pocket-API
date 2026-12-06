@@ -1,8 +1,9 @@
 import { create } from 'zustand';
 
+import { EMPTY_REQUEST, normalizeRequest } from '@/features/http/defaults';
 import type { RequestConfig } from '@/features/http/types';
 import { paramsFromUrl, urlWithParams } from '@/features/http/urlParams';
-import type { BodyType, HttpMethod, KeyValue } from '@/types/http';
+import type { Auth, BodyType, HttpMethod, KeyValue } from '@/types/http';
 
 // The request currently open in the Request tab.
 // It lives in a global store (not useState in the screen) so other screens can read it or
@@ -16,21 +17,13 @@ type RequestActions = {
   setBodyType: (bodyType: BodyType) => void;
   setBody: (body: string) => void;
   setFormFields: (rows: KeyValue[]) => void;
+  // Partial: change one auth field (e.g. just the token) and keep the others.
+  setAuth: (changes: Partial<Auth>) => void;
   loadRequest: (request: RequestConfig) => void;
   reset: () => void;
 };
 
 export type RequestState = RequestConfig & RequestActions;
-
-const EMPTY_REQUEST: RequestConfig = {
-  method: 'GET',
-  url: '',
-  params: [],
-  headers: [],
-  bodyType: 'none',
-  body: '',
-  formFields: [],
-};
 
 export const useRequestStore = create<RequestState>()((set) => ({
   ...EMPTY_REQUEST,
@@ -45,14 +38,17 @@ export const useRequestStore = create<RequestState>()((set) => ({
   setBodyType: (bodyType) => set({ bodyType }),
   setBody: (body) => set({ body }),
   setFormFields: (formFields) => set({ formFields }),
+  setAuth: (changes) => set((state) => ({ auth: { ...state.auth, ...changes } })),
 
-  loadRequest: (request) => set({ ...request }),
+  // normalizeRequest: older saved requests may miss newer fields (like auth).
+  loadRequest: (request) => set(normalizeRequest(request)),
   reset: () => set({ ...EMPTY_REQUEST }),
 }));
 
 // Read the request as plain data (no actions), e.g. right before sending.
 // getState() reads the store without subscribing, so it never causes a re-render.
 export function getRequestSnapshot(): RequestConfig {
-  const { method, url, params, headers, bodyType, body, formFields } = useRequestStore.getState();
-  return { method, url, params, headers, bodyType, body, formFields };
+  const { method, url, params, headers, bodyType, body, formFields, auth } =
+    useRequestStore.getState();
+  return { method, url, params, headers, bodyType, body, formFields, auth };
 }

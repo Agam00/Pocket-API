@@ -1,5 +1,6 @@
 import { resolveRequest, type Variables } from '@/features/environments/variables';
 
+import { applyAuth } from './applyAuth';
 import { buildRequestInit } from './buildRequestInit';
 import { buildUrl } from './buildUrl';
 import { RequestError, type HttpResponse, type RequestConfig } from './types';
@@ -20,7 +21,7 @@ export async function sendRequest(
 ): Promise<HttpResponse> {
   // 1. Fill in {{variables}}. A placeholder with no value would be sent literally
   //    ("https://{{baseUrl}}/x"), so stop and explain instead.
-  const { request, missing } = resolveRequest(config, variables);
+  const { request: resolved, missing } = resolveRequest(config, variables);
   if (missing.length > 0) {
     const names = missing.map((name) => `{{${name}}}`).join(', ');
     throw new RequestError(
@@ -29,11 +30,14 @@ export async function sendRequest(
     );
   }
 
-  // 2. Build and validate everything else. These throw before any network call.
+  // 2. The Auth tab becomes a normal header (or query param).
+  const request = applyAuth(resolved);
+
+  // 3. Build and validate everything else. These throw before any network call.
   const url = buildUrl(request.url, request.params);
   const { headers, body } = buildRequestInit(request);
 
-  // 3. Our own controller, aborted by either the timeout or the caller's signal.
+  // 4. Our own controller, aborted by either the timeout or the caller's signal.
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -47,7 +51,7 @@ export async function sendRequest(
   try {
     if (signal?.aborted) controller.abort();
 
-    // 4. fetch only rejects when there is NO response. A 404 or 500 still resolves.
+    // 5. fetch only rejects when there is NO response. A 404 or 500 still resolves.
     const response = await fetch(url, {
       method: request.method,
       headers,
@@ -55,7 +59,7 @@ export async function sendRequest(
       signal: controller.signal,
     });
 
-    // 5. Read the body as raw bytes, so we know the exact size.
+    // 6. Read the body as raw bytes, so we know the exact size.
     const buffer = request.method === 'HEAD' ? new ArrayBuffer(0) : await response.arrayBuffer();
     const durationMs = performance.now() - start;
 
@@ -80,7 +84,7 @@ export async function sendRequest(
       sizeBytes: buffer.byteLength,
     };
   } catch (error) {
-    // 6. Turn every failure into a friendly RequestError.
+    // 7. Turn every failure into a friendly RequestError.
     if (timedOut) {
       throw new RequestError('timeout', `No response after ${timeoutMs / 1000} seconds.`);
     }
@@ -90,7 +94,7 @@ export async function sendRequest(
     const reason = error instanceof Error ? error.message : String(error);
     throw new RequestError('network', `Could not reach the server. ${reason}`);
   } finally {
-    // 7. Always clean up, success or failure.
+    // 8. Always clean up, success or failure.
     clearTimeout(timer);
     signal?.removeEventListener('abort', forwardAbort);
   }

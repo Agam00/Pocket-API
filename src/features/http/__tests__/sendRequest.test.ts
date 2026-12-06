@@ -1,4 +1,6 @@
 import { isTextContentType, sendRequest } from '../sendRequest';
+import { NO_AUTH } from '@/types/http';
+
 import { makeConfig } from '../__fixtures__/requests';
 
 // A fake fetch Response with just what sendRequest reads.
@@ -177,5 +179,23 @@ describe('sendRequest — environment variables', () => {
       message: '{{baseUrl}} has no value. Add it to the active environment.',
     });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('sends the Auth tab as a header, after resolving its {{variables}}', async () => {
+    fetchMock.mockResolvedValue(fakeResponse(200, 'ok'));
+    await sendRequest(makeConfig({ auth: { ...NO_AUTH, type: 'bearer', token: '{{token}}' } }), {
+      variables: { token: 'secret-1' },
+    });
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer secret-1' });
+  });
+
+  it('sends an API key as a query param', async () => {
+    fetchMock.mockResolvedValue(fakeResponse(200, 'ok'));
+    await sendRequest(
+      makeConfig({
+        auth: { ...NO_AUTH, type: 'api-key', keyName: 'api_key', keyValue: 'k', keyIn: 'query' },
+      }),
+    );
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.example.com/items?api_key=k');
   });
 });

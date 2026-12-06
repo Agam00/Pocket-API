@@ -1,4 +1,4 @@
-import type { KeyValue } from '@/types/http';
+import { NO_AUTH, type KeyValue } from '@/types/http';
 
 import type { RequestConfig } from '../types';
 
@@ -17,6 +17,7 @@ export function makeConfig(overrides: Partial<RequestConfig> = {}): RequestConfi
     bodyType: 'none',
     body: '',
     formFields: [],
+    auth: NO_AUTH,
     ...overrides,
   };
 }

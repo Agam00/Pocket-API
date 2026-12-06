@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { parseStoredRequest } from '@/features/http/defaults';
 import type { RequestConfig, SendOutcome } from '@/features/http/types';
 
 // The "repository": the ONLY place that writes SQL for history.
@@ -40,7 +41,7 @@ export function shouldSaveToHistory(outcome: SendOutcome): boolean {
 export function rowToEntry(row: HistoryRow): HistoryEntry {
   return {
     id: row.id,
-    request: JSON.parse(row.request_json) as RequestConfig,
+    request: parseStoredRequest(row.request_json),
     status: row.status,
     errorKind: row.error_kind,
     durationMs: row.duration_ms,

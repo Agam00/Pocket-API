@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Input } from '@/components/ui/Input';
 import { QuickKeys } from '@/components/ui/QuickKeys';
-import { findVariables, resolveText } from '@/features/environments/variables';
+import { findVariables, maskSecrets, resolveText } from '@/features/environments/variables';
 import { listRecentUrls } from '@/features/history/historyRepo';
 import { applyUrlKey, looksLikeUrl, suggestUrls } from '@/features/typing/textHelpers';
 import { useCursorInsert } from '@/hooks/useCursorInsert';
@@ -45,8 +45,10 @@ export function RequestBar({ loading, onSend, onCancel }: RequestBarProps) {
 
   // If the URL uses {{variables}}, preview the real URL (or say which ones are missing).
   const variables = useEnvironmentStore((state) => state.variables);
+  const secretNames = useEnvironmentStore((state) => state.secretNames);
   const usesVariables = findVariables(url).length > 0;
-  const preview = usesVariables ? resolveText(url, variables) : null;
+  // Secrets show as ••• on screen (someone may be looking over your shoulder).
+  const preview = usesVariables ? resolveText(url, maskSecrets(variables, secretNames)) : null;
 
   function handleFocus() {
     setFocused(true);
