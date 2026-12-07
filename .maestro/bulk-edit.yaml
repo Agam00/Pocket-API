@@ -1,0 +1,40 @@
+# Bulk edit headers as text; a "#" line is disabled. httpbin echoes the headers it received,
+# so we can check that only the enabled one was sent.
+# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
+appId: host.exp.exponent
+name: Bulk edit headers
+---
+- runFlow: subflows/open-app.yaml
+
+- tapOn: 'Request'
+- tapOn: 'New request'
+- runFlow:
+    when:
+      visible: 'Start a new request?'
+    commands:
+      - tapOn: 'NEW REQUEST'
+- tapOn: 'Request URL'
+- inputText: 'https://httpbin.org/headers'
+- hideKeyboard
+
+# Type two lines in bulk mode: one enabled, one disabled with "#".
+- tapOn: 'Headers'
+- tapOn: 'Switch to bulk edit'
+- tapOn: 'Bulk edit text'
+- inputText: 'X-Bulk-Test: yes'
+- pressKey: Enter # a new line in the multi-line box
+- inputText: '# X-Off: no'
+- hideKeyboard
+- takeScreenshot: bulk-edit-text
+
+# Back to rows: 1 enabled header (the "#" one is a disabled row).
+- tapOn: 'Switch to key-value edit'
+- assertVisible: 'Headers \(1\)'
+
+# Send: httpbin's echo shows only the enabled header.
+- tapOn: 'Send GET request'
+- extendedWaitUntil:
+    visible: '(?s).*"X-Bulk-Test": "yes".*'
+    timeout: 20000
+- assertNotVisible: '(?s).*"X-Off".*'
+- takeScreenshot: bulk-edit-response

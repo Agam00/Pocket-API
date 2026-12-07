@@ -1,10 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Input } from '@/components/ui/Input';
+import { rowsToText, textToRows } from '@/features/typing/bulkEdit';
 import { fontSize, spacing } from '@/theme/tokens';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 import { createKeyValue, type KeyValue } from '@/types/http';
@@ -37,6 +38,16 @@ export function KeyValueEditor({
   const [revealed, setRevealed] = useState(false);
   // Which row's KEY field has focus (only that row shows suggestions).
   const [focusedKeyRow, setFocusedKeyRow] = useState<string | null>(null);
+  // Bulk edit: the rows as plain text ("Key: value" per line). The text is kept in local
+  // state while you type (not rebuilt from rows), so blank lines and the cursor stay put.
+  // Not offered for secrets: the text box would show them in plain view.
+  const canBulkEdit = !secureValues;
+  const [bulkText, setBulkText] = useState<string | null>(null); // null = key-value mode
+
+  function handleBulkChange(text: string) {
+    setBulkText(text);
+    onChange(textToRows(text, rows));
+  }
 
   function updateRow(id: string, changes: Partial<Omit<KeyValue, 'id'>>) {
     onChange(rows.map((row) => (row.id === id ? { ...row, ...changes } : row)));
@@ -50,8 +61,45 @@ export function KeyValueEditor({
     onChange([...rows, createKeyValue()]);
   }
 
+  const modeSwitch = canBulkEdit && (
+    <Pressable
+      onPress={() => setBulkText(bulkText === null ? rowsToText(rows) : null)}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={bulkText === null ? 'Switch to bulk edit' : 'Switch to key-value edit'}
+      style={styles.modeSwitch}
+    >
+      <Ionicons
+        name={bulkText === null ? 'document-text-outline' : 'list-outline'}
+        size={16}
+        color={colors.primary}
+      />
+      <Text style={styles.modeText}>{bulkText === null ? 'Bulk edit' : 'Key-value edit'}</Text>
+    </Pressable>
+  );
+
+  if (bulkText !== null) {
+    return (
+      <View style={styles.container}>
+        {modeSwitch}
+        <Input
+          value={bulkText}
+          onChangeText={handleBulkChange}
+          multiline
+          placeholder={'Key: value (one per line)\n# Disabled: row'}
+          style={styles.bulkInput}
+          accessibilityLabel="Bulk edit text"
+        />
+        <Text style={styles.empty}>
+          One &quot;Key: value&quot; per line. Start a line with # to disable it.
+        </Text>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
+      {modeSwitch}
       {rows.length === 0 && <Text style={styles.empty}>{emptyText}</Text>}
 
       {rows.map((row, index) => {
@@ -131,6 +179,14 @@ export function KeyValueEditor({
 }
 
 const useStyles = makeStyles((colors) => ({
+  modeSwitch: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end' },
+  modeText: { color: colors.primary, fontSize: fontSize.sm, fontWeight: '600' },
+  bulkInput: {
+    minHeight: 140,
+    textAlignVertical: 'top',
+    fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }),
+    fontSize: fontSize.sm,
+  },
   container: { gap: spacing.sm },
   footer: { flexDirection: 'row', gap: spacing.sm },
   rowGroup: { gap: spacing.xs },
