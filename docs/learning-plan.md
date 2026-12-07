@@ -275,48 +275,66 @@ point and a great interview story ("I designed and built X").
 3. Build + unit tests + one Maestro flow.
 4. Add a section to `notes.md` in your own words.
 
-| #   | Feature                                      | What it does                                                            | You'll learn                                                           | Level    |
-| --- | -------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------- | -------- |
-| F1  | **Dark mode**                                | Follow the phone's theme (and a Settings override)                      | `useColorScheme`, theme tokens, context or store                       | ⭐⭐     |
-| F2  | **Duplicate / rename / move** saved requests | Long-press menu in a collection                                         | SQL UPDATE, dialogs, list refresh                                      | ⭐⭐     |
-| F3  | **Update saved request in place**            | "Save" overwrites the opened request instead of creating a copy         | Tracking "where did this request come from", dirty state               | ⭐⭐     |
-| F4  | **JSON tree viewer**                         | Collapsible JSON in the response, tap a value to copy its path          | Recursion in React, performance with big data                          | ⭐⭐⭐   |
-| F5  | **Extract to variable** (request chaining)   | Tap a value in the response → save it as `{{token}}` in the environment | Login → use token flows, store + DB updates                            | ⭐⭐⭐   |
-| F6  | **Check results in History**                 | History shows ✅ 3/3 or ❌ per entry                                    | **Migration v4** (new column), updating repo + UI                      | ⭐⭐⭐   |
-| F7  | **Collection runner**                        | Run every request in a collection, show a pass/fail report              | Sequential async, cancel, progress UI                                  | ⭐⭐⭐   |
-| F8  | **Export / import a collection** (JSON file) | Share a collection with a teammate                                      | `expo-file-system`, `expo-sharing`, `expo-document-picker`, validation | ⭐⭐⭐   |
-| F9  | **Multipart / file upload**                  | Body type "form-data" with files                                        | `FormData`, document picker, content types                             | ⭐⭐⭐   |
-| F10 | **Import a Postman collection**              | Read Postman's v2.1 JSON                                                | Mapping a foreign format, unknown fields, warnings                     | ⭐⭐⭐⭐ |
-| F11 | **App lock**                                 | Fingerprint/face to open the app                                        | `expo-local-authentication`, app state                                 | ⭐⭐     |
-| F12 | **GraphQL mode**                             | Query + variables editor, sends POST JSON                               | GraphQL basics                                                         | ⭐⭐⭐   |
-| F13 | **Code generation**                          | Copy a request as JavaScript `fetch`, `axios` or Python `requests`      | Reusing the cURL export idea for other formats, string templates       | ⭐⭐     |
-| F14 | **Folders in collections**                   | Group requests inside a collection                                      | Migration (`parent_id`), tree data in SQL, nested lists                | ⭐⭐⭐   |
-| F15 | **Global variables**                         | Variables that work in every environment                                | Merging scopes (global → environment → secret), precedence rules       | ⭐⭐     |
-| F16 | **Save responses**                           | Keep the last response of a saved request, compare with the new one     | Storing big text safely (size limit), migration, a simple diff         | ⭐⭐⭐   |
-| F17 | **Response preview**                         | Show HTML pages and images instead of raw text                          | `react-native-webview`, `expo-image`, content types                    | ⭐⭐     |
-| F18 | **OAuth 2.0 (client credentials)**           | Get a token from a token URL automatically, then use it as Bearer       | OAuth basics, token expiry, reusing F5 (save token to a variable)      | ⭐⭐⭐   |
-| F19 | **WebSocket tester**                         | Connect, send messages, see incoming messages live                      | The built-in `WebSocket` API, connection states, a live message list   | ⭐⭐⭐   |
-| F20 | **OpenAPI / Swagger import**                 | Turn an API spec (JSON) into a collection                               | Reading a big spec format, mapping paths + methods + params            | ⭐⭐⭐⭐ |
-| F21 | **Cookies view**                             | Show cookies the server set (`Set-Cookie`), per site                    | Cookie format, how the phone's networking stores cookies               | ⭐⭐     |
+| #   | Feature                                      | What it does                                                                                                   | You'll learn                                                             | Level    |
+| --- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | -------- |
+| F1  | **Dark mode**                                | Follow the phone's theme (and a Settings override)                                                             | `useColorScheme`, theme tokens, context or store                         | ⭐⭐     |
+| F2  | **Duplicate / rename / move** saved requests | Long-press menu in a collection                                                                                | SQL UPDATE, dialogs, list refresh                                        | ⭐⭐     |
+| F3  | **Update saved request in place**            | "Save" overwrites the opened request instead of creating a copy                                                | Tracking "where did this request come from", dirty state                 | ⭐⭐     |
+| F4  | **JSON tree viewer**                         | Collapsible JSON in the response, tap a value to copy its path                                                 | Recursion in React, performance with big data                            | ⭐⭐⭐   |
+| F5  | **Extract to variable** (request chaining)   | Tap a value in the response → save it as `{{token}}` in the environment                                        | Login → use token flows, store + DB updates                              | ⭐⭐⭐   |
+| F6  | **Check results in History**                 | History shows ✅ 3/3 or ❌ per entry                                                                           | **Migration v4** (new column), updating repo + UI                        | ⭐⭐⭐   |
+| F7  | **Collection runner**                        | Run every request in a collection, show a pass/fail report                                                     | Sequential async, cancel, progress UI                                    | ⭐⭐⭐   |
+| F8  | **Export / import a collection** (JSON file) | Share a collection with a teammate                                                                             | `expo-file-system`, `expo-sharing`, `expo-document-picker`, validation   | ⭐⭐⭐   |
+| F9  | **Multipart / file upload**                  | Body type "form-data" with files                                                                               | `FormData`, document picker, content types                               | ⭐⭐⭐   |
+| F10 | **Import a Postman collection**              | Read Postman's v2.1 JSON                                                                                       | Mapping a foreign format, unknown fields, warnings                       | ⭐⭐⭐⭐ |
+| F11 | **App lock**                                 | Fingerprint/face to open the app                                                                               | `expo-local-authentication`, app state                                   | ⭐⭐     |
+| F12 | **GraphQL mode**                             | Query + variables editor, sends POST JSON                                                                      | GraphQL basics                                                           | ⭐⭐⭐   |
+| F13 | **Code generation**                          | Copy a request as JavaScript `fetch`, `axios` or Python `requests`                                             | Reusing the cURL export idea for other formats, string templates         | ⭐⭐     |
+| F14 | **Folders in collections**                   | Group requests inside a collection                                                                             | Migration (`parent_id`), tree data in SQL, nested lists                  | ⭐⭐⭐   |
+| F15 | **Global variables**                         | Variables that work in every environment                                                                       | Merging scopes (global → environment → secret), precedence rules         | ⭐⭐     |
+| F16 | **Save responses**                           | Keep the last response of a saved request, compare with the new one                                            | Storing big text safely (size limit), migration, a simple diff           | ⭐⭐⭐   |
+| F17 | **Response preview**                         | Show HTML pages and images instead of raw text                                                                 | `react-native-webview`, `expo-image`, content types                      | ⭐⭐     |
+| F18 | **OAuth 2.0 (client credentials)**           | Get a token from a token URL automatically, then use it as Bearer                                              | OAuth basics, token expiry, reusing F5 (save token to a variable)        | ⭐⭐⭐   |
+| F19 | **WebSocket tester**                         | Connect, send messages, see incoming messages live                                                             | The built-in `WebSocket` API, connection states, a live message list     | ⭐⭐⭐   |
+| F20 | **OpenAPI / Swagger import**                 | Turn an API spec (JSON) into a collection                                                                      | Reading a big spec format, mapping paths + methods + params              | ⭐⭐⭐⭐ |
+| F21 | **Cookies view**                             | Show cookies the server set (`Set-Cookie`), per site                                                           | Cookie format, how the phone's networking stores cookies                 | ⭐⭐     |
+| F22 | **Share to Pocket API**                      | Share a cURL command or URL from any app (browser, docs, chat) → it opens as a request                         | Android share intents, `expo-share-intent` / config plugin, dev build    | ⭐⭐⭐   |
+| F23 | **Share a request as a QR code**             | Show a QR code for a request; another phone scans it and gets the request                                      | QR generation + camera scanning, compact encoding (base64 + compression) | ⭐⭐⭐   |
+| F24 | **Bulk edit headers/params**                 | Switch the key-value editor to plain text: paste `Key: value` lines                                            | Parsing text ↔ rows, round-trip tests                                    | ⭐⭐     |
+| F25 | **Request templates**                        | Start a new request from a template ("JSON POST", "Login", "GraphQL")                                          | Data-driven UI, reusing loadRequest                                      | ⭐       |
+| F26 | **Repeat N times (mini load test)**          | Send a request N times (in a row or a few at once), show min/avg/max/p95 time and errors                       | Concurrency limits, percentiles, cancel, not hammering servers           | ⭐⭐⭐   |
+| F27 | **Search inside a response**                 | Find text in a big response body, highlight matches, jump between them                                         | Highlighting text, performance with large strings                        | ⭐⭐     |
+| F28 | **Pretty XML/HTML**                          | Indent XML and HTML responses like JSON                                                                        | A small XML formatter (tokenizer again, like 6.1)                        | ⭐⭐     |
+| F29 | **Hex view for binary**                      | Show binary responses (images, files) as hex + ASCII, with the size                                            | Bytes, `Uint8Array`, hex dumps                                           | ⭐⭐     |
+| F30 | **Response time chart**                      | Chart a saved request's response times from History                                                            | Querying history per URL, simple SVG charts (`react-native-svg`)         | ⭐⭐⭐   |
+| F31 | **Backup & restore**                         | Export everything (collections, environments, history; secrets optional) to one file, restore on another phone | File system + sharing, versioned backup format, validation               | ⭐⭐⭐   |
+| F32 | **Export/import environments**               | Share an environment's variables (never secrets by default)                                                    | JSON format, merging on import                                           | ⭐⭐     |
+| F33 | **Auto-clean old history**                   | Delete history older than 7/30/90 days (setting)                                                               | SQL `DELETE … WHERE created_at < ?`, app-start tasks                     | ⭐       |
+| F34 | **Hide secrets in screenshots**              | Block screenshots/screen recording while secrets are visible (Android)                                         | `expo-screen-capture`, privacy UX                                        | ⭐⭐     |
+| F35 | **Home-screen widget**                       | Run a saved request with one tap from the home screen, see the status                                          | Android widgets in RN (dev build), app ↔ widget data sharing             | ⭐⭐⭐⭐ |
+| F36 | **Scheduled checks + notifications**         | Run a request's checks every X minutes in the background; notify if one fails                                  | `expo-background-task`, `expo-notifications`, battery limits             | ⭐⭐⭐⭐ |
 
 **Suggested order:** F1 → F2 → F6 → F5 → F4 → F7 → F8. (F6 teaches migrations, the most
 important "real app" skill. F5 + F7 are the best interview stories.)
 
 ### Free roadmap (no servers, no paid services)
 
-**All features F1–F21 cost nothing:** they run fully on the phone and only use free
-libraries that also work in Expo Go (`expo-file-system`, `expo-sharing`,
+**All features F1–F36 cost nothing:** they run fully on the phone and only use free
+libraries (F22, F35 and F36 need a development build instead of Expo Go, still free) (`expo-file-system`, `expo-sharing`,
 `expo-document-picker`, `expo-local-authentication`, `react-native-webview`, `expo-image`,
 the built-in `WebSocket`). Each release is a Play Store update and a LinkedIn post.
 
-| Version     | Theme            | Features                                                                                    | Effort          |
-| ----------- | ---------------- | ------------------------------------------------------------------------------------------- | --------------- |
-| **v1.1**    | Everyday comfort | F1 Dark mode · F2 Duplicate/rename/move · F3 Update in place · F13 Code generation          | ~1 week         |
-| **v1.2**    | Power user       | F5 Extract to variable · F15 Global variables · F6 Checks in History · F7 Collection runner | ~1–2 weeks      |
-| **v1.3**    | Bring your data  | F8 Export/import · F10 Postman import · F20 OpenAPI import                                  | ~1–2 weeks      |
-| **v1.4**    | Better responses | F4 JSON tree · F17 HTML/image preview · F16 Save + compare responses                        | ~1 week         |
-| **v1.5**    | More protocols   | F12 GraphQL · F19 WebSocket · F9 File upload · F18 OAuth client credentials                 | ~2 weeks        |
-| **anytime** | Small extras     | F11 App lock · F14 Folders · F21 Cookies view                                               | a few days each |
+| Version     | Theme                   | Features                                                                                                                   | Effort          |
+| ----------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| **v1.1**    | Everyday comfort        | F1 Dark mode · F2 Duplicate/rename/move · F3 Update in place · F13 Code generation                                         | ~1 week         |
+| **v1.2**    | Power user              | F5 Extract to variable · F15 Global variables · F6 Checks in History · F7 Collection runner                                | ~1–2 weeks      |
+| **v1.3**    | Bring your data         | F8 Export/import · F10 Postman import · F20 OpenAPI import                                                                 | ~1–2 weeks      |
+| **v1.4**    | Better responses        | F4 JSON tree · F17 HTML/image preview · F16 Save + compare responses                                                       | ~1 week         |
+| **v1.5**    | More protocols          | F12 GraphQL · F19 WebSocket · F9 File upload · F18 OAuth client credentials                                                | ~2 weeks        |
+| **anytime** | Small extras            | F11 App lock · F14 Folders · F21 Cookies view                                                                              | a few days each |
+| **v1.6**    | Phone-native & speed    | F22 Share to Pocket API · F23 QR share · F24 Bulk edit · F25 Templates · F33 Auto-clean history                            | ~1 week         |
+| **v1.7**    | Responses & data safety | F27 Search in response · F28 Pretty XML · F29 Hex view · F31 Backup & restore · F32 Environments export · F34 Hide secrets | ~1–2 weeks      |
+| **v2.0**    | Power & background      | F26 Repeat N times · F30 Time chart · F35 Widget · F36 Scheduled checks                                                    | ~2–3 weeks      |
 
 **Not free (skip, or only with a backend you build yourself):**
 
@@ -496,6 +514,9 @@ All the important questions from every phase, in one place. Answers are in the m
 - [x] F3 Update in place · [ ] F9 File upload · [ ] F10 Postman import · [ ] F11 App lock · [ ] F12 GraphQL
 - [x] F13 Code generation · [ ] F14 Folders · [ ] F15 Global variables · [ ] F16 Save responses
 - [ ] F17 Response preview · [ ] F18 OAuth client credentials · [ ] F19 WebSocket · [ ] F20 OpenAPI · [ ] F21 Cookies
+- [ ] F22 Share to app · [ ] F23 QR share · [ ] F24 Bulk edit · [x] F25 Templates · [ ] F26 Repeat N times
+- [ ] F27 Search response · [ ] F28 Pretty XML · [ ] F29 Hex view · [ ] F30 Time chart · [ ] F31 Backup
+- [ ] F32 Env export · [x] F33 Auto-clean history · [ ] F34 Hide secrets · [ ] F35 Widget · [ ] F36 Scheduled checks
 
 **Level 3**
 

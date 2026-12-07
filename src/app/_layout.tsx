@@ -5,6 +5,7 @@ import * as SystemUI from 'expo-system-ui';
 import { useEffect } from 'react';
 
 import { ActiveEnvironmentLoader } from '@/components/environments/ActiveEnvironmentLoader';
+import { HistoryAutoClean } from '@/components/history/HistoryAutoClean';
 import { migrateDb } from '@/db/migrations';
 import type { Colors } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
@@ -43,6 +44,7 @@ export default function RootLayout() {
         {/* Status bar icons: dark on a light app, light on a dark app. */}
         <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
         <ActiveEnvironmentLoader />
+        <HistoryAutoClean />
         <Stack>
           {/* The tab navigator is one screen of the root stack. Hide the stack header: each tab has its own. */}
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

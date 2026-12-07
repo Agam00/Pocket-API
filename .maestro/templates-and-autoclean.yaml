@@ -1,0 +1,42 @@
+# F25: start from a template and send it (its checks pass). F33: the "Keep history" setting.
+# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
+appId: host.exp.exponent
+name: Templates and history auto-clean
+# Always leave "Keep history" on Forever (the default), even if a step fails. Guarded: only
+# when our Settings screen is showing.
+onFlowComplete:
+  - runFlow:
+      when:
+        visible: 'Keep history'
+      commands:
+        - tapOn: 'Forever'
+---
+- runFlow: subflows/open-app.yaml
+
+# ---------- F25: template ----------
+- tapOn: 'Request'
+- tapOn: 'New request'
+- runFlow:
+    when:
+      visible: 'Start a new request?'
+    commands:
+      - tapOn: 'NEW REQUEST'
+- assertVisible: 'Start from a template'
+- tapOn: 'POST JSON'
+- assertNotVisible: 'Start from a template' # the URL is filled, so the picker hides
+- tapOn: 'Send POST request'
+- extendedWaitUntil:
+    visible: '2 of 2 checks passed' # the template brought its own checks
+    timeout: 20000
+- takeScreenshot: template-post-json
+
+# ---------- F33: keep history ----------
+- tapOn:
+    text: 'Settings'
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible: 'Keep history'
+    timeout: 10000
+- tapOn: '30 days'
+- takeScreenshot: settings-keep-history
+- tapOn: 'Forever'

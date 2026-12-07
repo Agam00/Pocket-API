@@ -6,9 +6,11 @@ import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { Chip } from '@/components/ui/Chip';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import {
+  HISTORY_RETENTION_DAYS,
   THEME_PREFERENCES,
   TIMEOUT_OPTIONS_MS,
   useSettingsStore,
+  type HistoryRetentionDays,
   type ThemePreference,
 } from '@/store/settingsStore';
 import { fontSize, spacing } from '@/theme/tokens';
@@ -17,6 +19,10 @@ import { makeStyles, useTheme } from '@/theme/useTheme';
 const SOURCE_URL = 'https://github.com/Agam00/Pocket-API';
 // Read from app.json at runtime, so the screen never shows a stale hard-coded version.
 const APP_VERSION = Constants.expoConfig?.version ?? '?';
+
+function retentionLabel(days: HistoryRetentionDays): string {
+  return days === 0 ? 'Forever' : `${days} days`;
+}
 
 const THEME_LABELS: Record<ThemePreference, string> = {
   system: 'System',
@@ -32,6 +38,8 @@ export default function SettingsScreen() {
   const activeEnvironment = useEnvironmentStore((state) => state.active?.name);
   const themePreference = useSettingsStore((state) => state.themePreference);
   const setThemePreference = useSettingsStore((state) => state.setThemePreference);
+  const retentionDays = useSettingsStore((state) => state.historyRetentionDays);
+  const setRetentionDays = useSettingsStore((state) => state.setHistoryRetentionDays);
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -45,6 +53,21 @@ export default function SettingsScreen() {
               label={`${ms / 1000} s`}
               selected={ms === timeoutMs}
               onPress={() => setTimeoutMs(ms)}
+            />
+          ))}
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.label}>Keep history</Text>
+        <Text style={styles.help}>Older requests are deleted automatically.</Text>
+        <View style={styles.options}>
+          {HISTORY_RETENTION_DAYS.map((days) => (
+            <Chip
+              key={days}
+              label={retentionLabel(days)}
+              selected={days === retentionDays}
+              onPress={() => setRetentionDays(days)}
             />
           ))}
         </View>
@@ -111,7 +134,7 @@ const useStyles = makeStyles((colors) => ({
   section: { gap: spacing.sm },
   label: { color: colors.text, fontSize: fontSize.md, fontWeight: '600' },
   help: { color: colors.textMuted, fontSize: fontSize.sm },
-  options: { flexDirection: 'row', gap: spacing.sm },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   linkText: { flex: 1, gap: 2 },
   pressed: { opacity: 0.6 },

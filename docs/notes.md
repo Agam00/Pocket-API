@@ -64,6 +64,8 @@
   - [8.2 Rename, duplicate and move saved requests](#82-rename-duplicate-and-move-saved-requests--tests-on-a-real-database)
   - [8.3 Update a saved request in place](#83-update-a-saved-request-in-place)
   - [8.4 Dark mode](#84-dark-mode)
+- [Phase 9 — v1.6 "Phone-native & speed"](#phase-9--v16-phone-native--speed)
+  - [9.1 Request templates + auto-clean old history](#91-request-templates--auto-clean-old-history)
 
 ---
 
@@ -4867,6 +4869,83 @@ So switching is cheap and each render gets the same style object for the same th
 <summary><b>3. You removed the old <code>colors</code> export. Why is that a good refactoring move?</b></summary>
 
 Every forgotten usage becomes a compile error, so TypeScript finds all the places to fix, nothing slips through silently.
+
+</details>
+
+---
+
+# Phase 9 — v1.6 "Phone-native & speed"
+
+## 9.1 Request templates + auto-clean old history
+
+**What we built**
+
+- **Templates (F25):** while the URL is empty, the Request screen shows **"Start from a template"**: GET JSON · Query params · POST JSON · Bearer token · Form login · GraphQL. One tap fills a complete, **working** request (free public test APIs) **with its own Checks**.
+- **Auto-clean (F33):** Settings → **Keep history: Forever · 90 days · 30 days · 7 days**. Older entries are deleted when the app starts and when you change the setting.
+
+| File                                          | Job                                         |
+| --------------------------------------------- | ------------------------------------------- |
+| `src/features/templates/templates.ts`         | The template list (`build()` functions)     |
+| `src/components/request/TemplatePicker.tsx`   | Chips, only while the URL is empty          |
+| `historyRepo.ts`                              | `retentionCutoff`, `deleteHistoryOlderThan` |
+| `src/components/history/HistoryAutoClean.tsx` | Runs the clean-up (renders nothing)         |
+| `settingsStore.ts`                            | `historyRetentionDays` (persisted)          |
+
+---
+
+### Idea 1 — Templates are functions, not objects
+
+```ts
+build: () => ({ ...EMPTY_REQUEST, method: 'POST', formFields: [row('username', 'demo')] });
+```
+
+Each use calls `build()` and gets **fresh row ids**. If templates were plain objects, two requests made from the same template would **share the same rows** (same ids, same object), and editing one could affect the other. A test checks the ids differ each time.
+
+### Idea 2 — "Data-driven" UI
+
+The picker doesn't know any template: it just maps over `REQUEST_TEMPLATES`. Adding a template = adding one object to the list, with no UI change. Same idea as `CODE_LANGUAGES` (8.1) and `PRESETS` (6.3).
+
+### Idea 3 — Show helpers only when they help
+
+`TemplatePicker` returns `null` once the URL has text. The selector returns a **boolean** (`url.trim() === ''`), so the picker re-renders only when that flips, not on every keystroke.
+
+### Idea 4 — Verify templates against the REAL APIs
+
+Unit tests proved each template builds a valid request. Then we **exported every template as curl** (our own 6.1 feature) and ran it for real, evaluating its checks: **6/6 passed live** (including GraphQL → "India"). Jest can't do this (its `fetch` is a fake), so a small script outside Jest did it. Tests that only check the _shape_ can't tell you an external API changed; a live smoke check can.
+
+### Idea 5 — Deleting by date in SQL
+
+```sql
+DELETE FROM history WHERE created_at < ?   -- ? = now − days × 24h, in milliseconds
+```
+
+- `created_at` already has an **index** (4.1), so this is fast even with many rows.
+- The cutoff is a **pure function** (`retentionCutoff(days, now)`) and tests pass a fixed `now`, so they never depend on the real clock (a classic source of flaky tests).
+- It's **idempotent**: running it twice deletes nothing the second time. Safe to run on every app start.
+
+### Idea 6 — A component that does work and renders nothing
+
+`HistoryAutoClean` (like `ActiveEnvironmentLoader`, 5.1) lives in the root layout and runs an effect when the setting changes. It's a clean place for "background-ish" app logic that needs hooks (database context, store).
+
+### E2E lesson: check the phone before taking it over
+
+The phone had YouTube open when the flow started, and `launchApp` switched to Pocket API: the test **interrupted the user**. Rule: before running tests on a personal device, check what's in front (`dumpsys activity activities | grep topResumedActivity`) and **ask** if it isn't the app under test.
+
+Tests now: **276** (+13) and **8** E2E flows (`templates-and-autoclean.yaml`).
+
+### Self-check
+
+<details>
+<summary><b>1. Why is each template a <code>build()</code> function?</b></summary>
+
+So every use gets new row objects with new ids; requests made from the same template never share rows.
+
+</details>
+
+<details>
+<summary><b>2. Why does the auto-clean test pass a fixed <code>now</code>?</b></summary>
+
+So the result never depends on when the test runs. Real clocks make date tests flaky.
 
 </details>
 

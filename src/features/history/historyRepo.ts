@@ -95,6 +95,30 @@ export async function deleteHistory(db: SQLiteDatabase, id: number): Promise<voi
   await db.runAsync('DELETE FROM history WHERE id = ?', id);
 }
 
+// ---------- Auto-clean (F33) ----------
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// "Keep 30 days" → the oldest timestamp to keep. Pure, so it's easy to test.
+export function retentionCutoff(days: number, now = Date.now()): number {
+  return now - days * DAY_MS;
+}
+
+// Deletes history older than `days` days. Returns how many entries were removed.
+// days = 0 means "keep forever" (only the 500-entry limit applies).
+export async function deleteHistoryOlderThan(
+  db: SQLiteDatabase,
+  days: number,
+  now = Date.now(),
+): Promise<number> {
+  if (days <= 0) return 0;
+  const result = await db.runAsync(
+    'DELETE FROM history WHERE created_at < ?', // uses idx_history_created_at
+    retentionCutoff(days, now),
+  );
+  return result.changes;
+}
+
 export async function clearHistory(db: SQLiteDatabase): Promise<void> {
   await db.runAsync('DELETE FROM history');
 }

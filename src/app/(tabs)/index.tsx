@@ -17,6 +17,7 @@ import { CodeExportDialog } from '@/components/request/CodeExportDialog';
 import { RequestBar } from '@/components/request/RequestBar';
 import { RequestEditor } from '@/components/request/RequestEditor';
 import { RequestSourceBanner } from '@/components/request/RequestSourceBanner';
+import { TemplatePicker } from '@/components/request/TemplatePicker';
 import { SaveRequestDialog } from '@/components/request/SaveRequestDialog';
 import { ResponseView } from '@/components/response/ResponseView';
 import { resolveChecks, runChecks, type CheckResult } from '@/features/checks/runChecks';
@@ -142,6 +143,7 @@ export default function RequestScreen() {
       >
         <RequestSourceBanner />
         <RequestBar loading={loading} onSend={handleSend} onCancel={cancel} />
+        <TemplatePicker />
         <RequestEditor />
 
         <Text

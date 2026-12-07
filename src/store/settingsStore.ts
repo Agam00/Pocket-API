@@ -12,6 +12,10 @@ export const TIMEOUT_OPTIONS_MS = [10_000, 30_000, 60_000] as const;
 export const THEME_PREFERENCES = ['system', 'light', 'dark'] as const;
 export type ThemePreference = (typeof THEME_PREFERENCES)[number];
 
+// Auto-delete history older than this many days. 0 = keep forever (still max 500 entries).
+export const HISTORY_RETENTION_DAYS = [0, 90, 30, 7] as const;
+export type HistoryRetentionDays = (typeof HISTORY_RETENTION_DAYS)[number];
+
 type SettingsState = {
   timeoutMs: number;
   setTimeoutMs: (timeoutMs: number) => void;
@@ -19,6 +23,8 @@ type SettingsState = {
   setActiveEnvironmentId: (id: number | null) => void;
   themePreference: ThemePreference;
   setThemePreference: (preference: ThemePreference) => void;
+  historyRetentionDays: HistoryRetentionDays;
+  setHistoryRetentionDays: (days: HistoryRetentionDays) => void;
 };
 
 export const useSettingsStore = create<SettingsState>()(
@@ -32,6 +38,8 @@ export const useSettingsStore = create<SettingsState>()(
       setActiveEnvironmentId: (activeEnvironmentId) => set({ activeEnvironmentId }),
       themePreference: 'system',
       setThemePreference: (themePreference) => set({ themePreference }),
+      historyRetentionDays: 0,
+      setHistoryRetentionDays: (historyRetentionDays) => set({ historyRetentionDays }),
     }),
     {
       name: 'settings', // the key in storage
@@ -41,6 +49,7 @@ export const useSettingsStore = create<SettingsState>()(
         timeoutMs: state.timeoutMs,
         activeEnvironmentId: state.activeEnvironmentId,
         themePreference: state.themePreference,
+        historyRetentionDays: state.historyRetentionDays,
       }),
     },
   ),
