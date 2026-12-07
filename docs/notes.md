@@ -63,6 +63,7 @@
   - [8.1 Copy as code (cURL, JS fetch, JS axios, Python)](#81-copy-as-code-curl-js-fetch-js-axios-python)
   - [8.2 Rename, duplicate and move saved requests](#82-rename-duplicate-and-move-saved-requests--tests-on-a-real-database)
   - [8.3 Update a saved request in place](#83-update-a-saved-request-in-place)
+  - [8.4 Dark mode](#84-dark-mode)
 
 ---
 
@@ -4749,6 +4750,123 @@ It disappears. History calls `loadRequest(request)` with no origin, which sets `
 <summary><b>3. How does the app know an Update failed because the request was deleted?</b></summary>
 
 The UPDATE reports `changes = 0`: no row matched the id.
+
+</details>
+
+---
+
+## 8.4 Dark mode
+
+**Goal:** the app follows the phone's light/dark setting, with a manual override.
+
+**What we built**
+
+- **Settings → Appearance: System · Light · Dark** (remembered, like the timeout).
+- A dark palette for every screen, header, tab bar, dialog, input and keyboard (iOS).
+- Status bar icons and the window background switch too (no white flash).
+- `app.json`: `"userInterfaceStyle": "automatic"`, so the phone tells the app its theme (Android needs `expo-system-ui`, already installed).
+
+| File                         | Job                                                                   |
+| ---------------------------- | --------------------------------------------------------------------- |
+| `src/theme/tokens.ts`        | `Colors` type + `lightColors` + `darkColors` (same names)             |
+| `src/theme/useTheme.ts`      | `useTheme()` (which palette) + `makeStyles()` (themed, cached styles) |
+| `src/store/settingsStore.ts` | `themePreference` (persisted)                                         |
+| `src/app/_layout.tsx`        | Navigation theme, status bar, window background                       |
+| 31 component/screen files    | `StyleSheet.create` → `makeStyles`                                    |
+
+---
+
+### Idea 1 — Why the old styles couldn't switch
+
+```ts
+const styles = StyleSheet.create({ title: { color: colors.text } }); // module level
+```
+
+This line runs **once, when the file is first imported**. The color is copied into the style object and frozen there. Changing a theme later can't reach it. So styles must be created **from the current theme**, which means from a hook.
+
+### Idea 2 — `makeStyles`: themed styles as a hook
+
+```ts
+const useStyles = makeStyles((colors) => ({ title: { color: colors.text } }));
+
+function Title() {
+  const styles = useStyles(); // the right styles for the current theme
+  ...
+}
+```
+
+Inside, `makeStyles` keeps a small **cache: one style object per palette**. So:
+
+- Switching theme = pick the other cached object (cheap).
+- Every render gets the **same object** for the same theme, so children receiving `styles.x` don't see a "new" prop each time (no needless re-renders). We test this (`toBe` = same object).
+
+Typing detail: inside a function, TypeScript widens `'row'` to `string`, which style types reject. `StyleSheet.create` avoids it with `S & StyleSheetInput`; we copied the trick. (React Native 0.88 doesn't export its style type by name, so we take it from `Parameters<typeof StyleSheet.create>[0]`.)
+
+### Idea 3 — Where the theme comes from
+
+```ts
+const system = useColorScheme(); // what the phone says
+const preference = useSettingsStore((s) => s.themePreference); // 'system' | 'light' | 'dark'
+const scheme = preference === 'system' ? (system === 'dark' ? 'dark' : 'light') : preference;
+```
+
+No React Context needed: the phone setting comes from a React Native hook, the preference from Zustand. Both re-render subscribers when they change.
+
+### Idea 4 — A dark palette is not "inverted colors"
+
+|                            | Light      | Dark                                 | Why                                                        |
+| -------------------------- | ---------- | ------------------------------------ | ---------------------------------------------------------- |
+| Background                 | white      | very dark grey `#0C111D`             | Pure black is harsh and smears on some screens             |
+| Text                       | near-black | off-white `#F5F5F6`                  | Pure white on dark is too bright                           |
+| Accents (primary, danger…) | normal     | a bit **lighter**                    | Saturated dark colors are hard to read on dark backgrounds |
+| Surfaces (cards, chips)    | light grey | slightly lighter than the background | Layers are shown by lightness, not shadows                 |
+
+### Idea 5 — Everything outside our screens
+
+- **Navigation:** headers, tab bar and screen backgrounds come from React Navigation's **theme**. We build it from our palette in the root layout (`ThemeProvider` from expo-router).
+- **Status bar:** dark icons on a light app, light icons on a dark app (`expo-status-bar`).
+- **Window background:** `expo-system-ui` sets the color _behind_ the app, otherwise screen transitions flash white.
+- **Keyboard (iOS):** `keyboardAppearance={scheme}` on inputs.
+
+### Idea 6 — Big refactor, safely
+
+31 files changed the same way. Instead of editing by hand:
+
+1. A **script** did the mechanical change (and reported anything unusual instead of guessing).
+2. We **removed the old `colors` export**, so any place the script missed became a **TypeScript error**. The compiler listed every leftover for us (Chip's default parameter, `statusColor`).
+3. **Lint** caught hook rules and a missing effect dependency (the header buttons must re-render when the theme changes).
+4. Tests + the full E2E suite on the phone checked nothing else broke.
+
+Lesson: for large refactors, make the old way **impossible to compile**, then let the tools find every place.
+
+### Idea 7 — Testing something you can only _see_
+
+Maestro can't assert colors. The `dark-mode.yaml` flow switches themes and **takes screenshots of every main screen** for a human (or Claude) to review. That's visual verification. Its `onFlowComplete` puts the setting back to System.
+
+**Safety lesson (a real one):** during a full run the phone was picked up and another app was opened. The clean-up step then tapped a "Collections" button **inside that other app**. Fix: the clean-up sub-flow now has a **guard**: it only acts when text that only Pocket API shows is on screen (e.g. "Search saved requests"); otherwise it does nothing. Rule: **automation must check where it is before it acts**, and do nothing when unsure.
+
+Tests now: **263** (+6 theme tests) and **7** E2E flows.
+
+### Self-check
+
+<details>
+<summary><b>1. Why can't <code>StyleSheet.create</code> at the top of a file follow the theme?</b></summary>
+
+It runs once when the module loads, copying the color values into the style object. Later theme changes can't update it.
+
+</details>
+
+<details>
+<summary><b>2. Why does <code>makeStyles</code> cache one object per palette?</b></summary>
+
+So switching is cheap and each render gets the same style object for the same theme, avoiding needless re-renders of children.
+
+</details>
+
+<details>
+<summary><b>3. You removed the old <code>colors</code> export. Why is that a good refactoring move?</b></summary>
+
+Every forgotten usage becomes a compile error, so TypeScript finds all the places to fix, nothing slips through silently.
 
 </details>
 
