@@ -12,6 +12,7 @@ import {
   moveSavedRequest,
   renameSavedRequest,
   saveRequest,
+  updateSavedRequest,
 } from '../collectionsRepo';
 
 // These tests run against a REAL in-memory SQLite database (see db/__fixtures__/testDb.ts).
@@ -111,5 +112,21 @@ describe('moveSavedRequest', () => {
     expect(await listSavedRequests(db, home)).toHaveLength(1);
     await deleteCollection(db, home); // new collection: the request goes with it
     expect(await listSavedRequests(db, home)).toEqual([]);
+  });
+});
+
+describe('updateSavedRequest', () => {
+  it('overwrites the request, keeping id, name and collection', async () => {
+    const { db, work, login } = await setup();
+    const changed = makeConfig({ method: 'PUT', url: 'https://a.dev/login/v2' });
+    expect(await updateSavedRequest(db, login, changed)).toBe(true);
+    const [saved] = await listSavedRequests(db, work);
+    expect(saved).toMatchObject({ id: login, name: 'Login', collectionId: work });
+    expect(saved.request).toEqual(changed);
+  });
+
+  it('returns false when the request no longer exists', async () => {
+    const { db } = await setup();
+    expect(await updateSavedRequest(db, 999, makeConfig())).toBe(false);
   });
 });

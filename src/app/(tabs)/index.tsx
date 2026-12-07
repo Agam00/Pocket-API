@@ -17,6 +17,7 @@ import {
 import { CodeExportDialog } from '@/components/request/CodeExportDialog';
 import { RequestBar } from '@/components/request/RequestBar';
 import { RequestEditor } from '@/components/request/RequestEditor';
+import { RequestSourceBanner } from '@/components/request/RequestSourceBanner';
 import { SaveRequestDialog } from '@/components/request/SaveRequestDialog';
 import { ResponseView } from '@/components/response/ResponseView';
 import { resolveChecks, runChecks, type CheckResult } from '@/features/checks/runChecks';
@@ -136,6 +137,7 @@ export default function RequestScreen() {
         // Lets a tap on a chip or button work even while the keyboard is open.
         keyboardShouldPersistTaps="handled"
       >
+        <RequestSourceBanner />
         <RequestBar loading={loading} onSend={handleSend} onCancel={cancel} />
         <RequestEditor />
 
@@ -160,7 +162,7 @@ export default function RequestScreen() {
       {saveOpen && (
         <SaveRequestDialog
           onClose={() => setSaveOpen(false)}
-          onSaved={(collectionName) => Alert.alert('Saved', `Saved to "${collectionName}".`)}
+          onSaved={(title, message) => Alert.alert(title, message)}
         />
       )}
     </KeyboardAvoidingView>

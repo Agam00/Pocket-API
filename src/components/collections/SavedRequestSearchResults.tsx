@@ -34,7 +34,12 @@ export function SavedRequestSearchResults({ query }: { query: string }) {
   }, [db, debouncedQuery]);
 
   function open(match: SavedRequestMatch) {
-    useRequestStore.getState().loadRequest(match.request);
+    useRequestStore.getState().loadRequest(match.request, {
+      savedRequestId: match.id,
+      name: match.name,
+      collectionId: match.collectionId,
+      collectionName: match.collectionName,
+    });
     router.navigate('/');
   }
 

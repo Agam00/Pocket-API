@@ -56,7 +56,13 @@ export default function CollectionScreen() {
   }
 
   function openRequest(saved: SavedRequest) {
-    useRequestStore.getState().loadRequest(saved.request);
+    // Remember where it came from, so Save can offer "Update" instead of a duplicate.
+    useRequestStore.getState().loadRequest(saved.request, {
+      savedRequestId: saved.id,
+      name: saved.name,
+      collectionId,
+      collectionName: data?.collection?.name ?? '',
+    });
     router.navigate('/'); // back to the Request tab
   }
 

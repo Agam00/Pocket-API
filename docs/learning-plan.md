@@ -493,7 +493,7 @@ All the important questions from every phase, in one place. Answers are in the m
 
 - [ ] F1 Dark mode · [x] F2 Duplicate/rename/move · [ ] F6 Checks in History · [ ] F5 Extract to variable
 - [ ] F4 JSON tree · [ ] F7 Collection runner · [ ] F8 Export/import
-- [ ] F3 Update in place · [ ] F9 File upload · [ ] F10 Postman import · [ ] F11 App lock · [ ] F12 GraphQL
+- [x] F3 Update in place · [ ] F9 File upload · [ ] F10 Postman import · [ ] F11 App lock · [ ] F12 GraphQL
 - [x] F13 Code generation · [ ] F14 Folders · [ ] F15 Global variables · [ ] F16 Save responses
 - [ ] F17 Response preview · [ ] F18 OAuth client credentials · [ ] F19 WebSocket · [ ] F20 OpenAPI · [ ] F21 Cookies
 

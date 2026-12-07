@@ -1,0 +1,58 @@
+# Open a saved request, edit it, and Update it in place (no duplicate is created).
+# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
+appId: host.exp.exponent
+name: Update a saved request in place
+# Clean-up runs even if a step fails.
+onFlowComplete:
+  - runFlow: subflows/delete-test-collections.yaml
+---
+- runFlow: subflows/open-app.yaml # fresh app inside Expo Go
+- evalScript: ${output.run = String(Math.floor(Math.random() * 1000000))}
+
+# ---------- Setup: save a request into a new collection ----------
+- tapOn: 'Request'
+- tapOn: 'New request'
+- runFlow:
+    when:
+      visible: 'Start a new request?'
+    commands:
+      - tapOn: 'NEW REQUEST'
+- tapOn: 'Request URL'
+- inputText: 'https://jsonplaceholder.typicode.com/users/1'
+- hideKeyboard
+- tapOn: 'Save request to a collection'
+- tapOn: '+ New'
+- tapOn: 'New collection name'
+- eraseText: 40
+- inputText: 'Source ${output.run}'
+- tapOn: 'Request name'
+- eraseText: 80
+- inputText: 'User ${output.run}'
+- hideKeyboard
+- tapOn: 'Save'
+- tapOn: 'OK'
+
+# After saving, the editor shows where the request lives (not edited).
+- assertVisible: 'Saved request User ${output.run} in Source ${output.run}'
+
+# ---------- Edit it: the banner says "edited" ----------
+# Change the method, not the URL: erasing text in a long field starts wherever the tap put the
+# cursor (often the middle), so editing long text in a test is unreliable.
+- tapOn: 'PUT'
+- assertVisible: 'Saved request User ${output.run} in Source ${output.run}, edited'
+
+# ---------- Update in place ----------
+- tapOn: 'Save request to a collection'
+- assertVisible: 'Update "User ${output.run}"'
+- tapOn: 'Update saved request'
+- assertVisible: 'Updated'
+- tapOn: 'OK'
+- assertVisible: 'Saved request User ${output.run} in Source ${output.run}' # not edited anymore
+- takeScreenshot: update-in-place-banner
+
+# ---------- The collection has ONE request, now a PUT ----------
+- tapOn: 'Collections'
+- tapOn: 'Source ${output.run}, 1 request.*' # still 1: no duplicate was created
+- assertVisible: 'PUT'
+- assertNotVisible: 'GET'
+- back
