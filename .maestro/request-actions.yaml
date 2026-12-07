@@ -1,0 +1,79 @@
+# Rename, duplicate and move a saved request (the ⋮ menu in a collection).
+# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
+appId: host.exp.exponent
+name: Rename, duplicate and move a saved request
+# Clean-up runs even if a step fails, so a failed run never leaves test data behind.
+onFlowComplete:
+  - runFlow: subflows/delete-test-collections.yaml
+---
+- runFlow: subflows/open-app.yaml # fresh app inside Expo Go
+
+# Unique names for this run, so leftovers from earlier runs can never match.
+- evalScript: ${output.run = String(Math.floor(Math.random() * 1000000))}
+
+# ---------- Setup: two new collections, "Target" and "Source" (with request "User") ----------
+- tapOn: 'Request'
+- tapOn: 'New request'
+- runFlow:
+    when:
+      visible: 'Start a new request?'
+    commands:
+      - tapOn: 'NEW REQUEST'
+- tapOn: 'Request URL'
+- inputText: 'https://jsonplaceholder.typicode.com/users/1'
+- hideKeyboard
+
+- tapOn: 'Save request to a collection'
+- tapOn: '+ New'
+- tapOn: 'New collection name'
+- eraseText: 40 # the field is pre-filled (e.g. "My requests")
+- inputText: 'Target ${output.run}'
+- tapOn: 'Request name'
+- eraseText: 80
+- inputText: 'Other ${output.run}'
+- hideKeyboard
+- tapOn: 'Save'
+- tapOn: 'OK' # "Saved" alert
+
+- tapOn: 'Save request to a collection'
+- tapOn: '+ New'
+- tapOn: 'New collection name'
+- eraseText: 40
+- inputText: 'Source ${output.run}'
+- tapOn: 'Request name'
+- eraseText: 80
+- inputText: 'User ${output.run}'
+- hideKeyboard
+- tapOn: 'Save'
+- tapOn: 'OK'
+
+# ---------- Rename ----------
+- tapOn: 'Collections'
+- tapOn: 'Source ${output.run}.*'
+- tapOn: 'More options for User ${output.run}'
+- tapOn: 'Rename'
+- eraseText: 80 # the name field is focused automatically
+- inputText: 'Renamed ${output.run}'
+- tapOn: 'Save'
+- assertVisible: 'Renamed ${output.run}'
+- assertNotVisible: 'User ${output.run}'
+
+# ---------- Duplicate ----------
+- tapOn: 'More options for Renamed ${output.run}'
+- tapOn: 'Duplicate'
+- assertVisible: 'Renamed ${output.run} \(copy\)'
+- takeScreenshot: request-actions-duplicated
+
+# ---------- Move the copy to "Target" ----------
+- tapOn: 'More options for Renamed ${output.run} \(copy\)'
+- tapOn: 'Move to…'
+- tapOn: 'Move to Target ${output.run}'
+- assertVisible: 'Moved'
+- tapOn: 'OK'
+- assertNotVisible: 'Renamed ${output.run} \(copy\)' # gone from Source
+- back
+- tapOn: 'Target ${output.run}.*'
+- assertVisible: 'Renamed ${output.run} \(copy\)' # now in Target
+- back
+# ---------- Clean up ----------
+# Done by onFlowComplete (top of this file): it runs even when a step above fails.

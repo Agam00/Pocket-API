@@ -1,0 +1,26 @@
+# Deletes the collections a test run created ("Source <run>" and "Target <run>").
+# Safe to run in any state: each step only happens if that collection is on screen.
+appId: host.exp.exponent
+---
+- runFlow:
+    when:
+      notVisible: 'Collections'
+    commands:
+      - back
+- tapOn:
+    text: 'Collections'
+    optional: true
+- runFlow:
+    when:
+      visible: '.*Source ${output.run}.*'
+    commands:
+      - longPressOn: '.*Source ${output.run}.*'
+      - tapOn: 'DELETE' # options alert
+      - tapOn: 'DELETE' # "are you sure?" alert
+- runFlow:
+    when:
+      visible: '.*Target ${output.run}.*'
+    commands:
+      - longPressOn: '.*Target ${output.run}.*'
+      - tapOn: 'DELETE'
+      - tapOn: 'DELETE'

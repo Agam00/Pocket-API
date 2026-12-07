@@ -152,6 +152,48 @@ export async function deleteSavedRequest(db: SQLiteDatabase, id: number) {
   await db.runAsync('DELETE FROM saved_requests WHERE id = ?', id);
 }
 
+export async function renameSavedRequest(db: SQLiteDatabase, id: number, name: string) {
+  await db.runAsync('UPDATE saved_requests SET name = ? WHERE id = ?', name.trim(), id);
+}
+
+// "Login" → "Login (copy)", "Login (copy)" → "Login (copy 2)" → "Login (copy 3)"...
+// Always fits MAX_NAME_LENGTH (the base name is shortened, never the suffix).
+export function copyName(name: string): string {
+  const match = name.match(/^(.*) \(copy(?: (\d+))?\)$/);
+  const base = match ? match[1] : name;
+  const suffix = match ? ` (copy ${match[2] ? Number(match[2]) + 1 : 2})` : ' (copy)';
+  return base.slice(0, MAX_NAME_LENGTH - suffix.length) + suffix;
+}
+
+// Copies a saved request into the SAME collection, in one SQL statement:
+// INSERT ... SELECT reads the original row and writes the new one inside SQLite.
+// Returns the new id, or null if the original doesn't exist (e.g. deleted meanwhile).
+export async function duplicateSavedRequest(
+  db: SQLiteDatabase,
+  id: number,
+  now = Date.now(),
+): Promise<number | null> {
+  const original = await db.getFirstAsync<{ name: string }>(
+    'SELECT name FROM saved_requests WHERE id = ?',
+    id,
+  );
+  if (!original) return null;
+  const result = await db.runAsync(
+    `INSERT INTO saved_requests (collection_id, name, request_json, created_at)
+     SELECT collection_id, ?, request_json, ? FROM saved_requests WHERE id = ?`,
+    copyName(original.name),
+    now,
+    id,
+  );
+  return result.lastInsertRowId;
+}
+
+// Moves a saved request to another collection. The foreign key makes SQLite refuse a
+// collection id that doesn't exist, so a request can never end up "nowhere".
+export async function moveSavedRequest(db: SQLiteDatabase, id: number, collectionId: number) {
+  await db.runAsync('UPDATE saved_requests SET collection_id = ? WHERE id = ?', collectionId, id);
+}
+
 // ---------- Search across all collections ----------
 
 export type SavedRequestMatch = SavedRequest & { collectionName: string };

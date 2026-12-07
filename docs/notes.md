@@ -61,6 +61,7 @@
   - [7.1 App identity: icon, splash, app ID, health check](#71-app-identity-icon-splash-app-id-health-check)
 - [Phase 8 — v1.1 "Everyday comfort"](#phase-8--v11-everyday-comfort)
   - [8.1 Copy as code (cURL, JS fetch, JS axios, Python)](#81-copy-as-code-curl-js-fetch-js-axios-python)
+  - [8.2 Rename, duplicate and move saved requests](#82-rename-duplicate-and-move-saved-requests--tests-on-a-real-database)
 
 ---
 
@@ -4550,6 +4551,101 @@ If the URL contains `"` or `\`, the generated code breaks or means something els
 <summary><b>3. What does Python need instead of JSON's <code>true</code>, <code>false</code>, <code>null</code>?</b></summary>
 
 `True`, `False`, `None`.
+
+</details>
+
+---
+
+## 8.2 Rename, duplicate and move saved requests (+ tests on a real database)
+
+**Goal:** organise saved requests without deleting and re-creating them.
+
+**What we built**
+
+- Each saved request in a collection has a **⋮** button (and long press does the same) → menu: **Rename · Duplicate · Move to… · Delete**.
+- **Duplicate** names copies smartly: `Login` → `Login (copy)` → `Login (copy 2)`…
+- **Move to…** lists your other collections with their request counts.
+- Repo tests now run against a **real SQLite database** inside Jest.
+
+| File                                               | Job                                                                           |
+| -------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `collectionsRepo.ts`                               | `renameSavedRequest`, `copyName`, `duplicateSavedRequest`, `moveSavedRequest` |
+| `src/db/__fixtures__/testDb.ts`                    | Real in-memory SQLite for Jest (Node's `node:sqlite`)                         |
+| `src/components/ui/ActionMenuDialog.tsx`           | Reusable menu dialog                                                          |
+| `src/components/collections/MoveRequestDialog.tsx` | Pick a target collection                                                      |
+| `src/app/collection/[id].tsx`                      | ⋮ button + the three dialogs                                                  |
+
+---
+
+### Idea 1 — UPDATE and INSERT … SELECT
+
+```sql
+-- rename / move: change columns of one row
+UPDATE saved_requests SET name = ? WHERE id = ?;
+UPDATE saved_requests SET collection_id = ? WHERE id = ?;
+
+-- duplicate: copy a row INSIDE SQLite, no round trip of the JSON through JavaScript
+INSERT INTO saved_requests (collection_id, name, request_json, created_at)
+SELECT collection_id, ?, request_json, ? FROM saved_requests WHERE id = ?;
+```
+
+`INSERT … SELECT` = "insert the rows this SELECT returns". The big `request_json` never leaves the database.
+
+### Idea 2 — The foreign key protects "move"
+
+`collection_id` REFERENCES `collections(id)` (4.2). Moving a request to a collection that doesn't exist is **refused by SQLite itself** (`FOREIGN KEY constraint failed`), so a request can never end up in no collection. And `ON DELETE CASCADE` follows the request: after a move, deleting the **old** collection keeps it; deleting the **new** one removes it. Our tests check both.
+
+### Idea 3 — Fake database vs real database in tests
+
+|                                  | Fake (`jest.fn` records SQL) | Real (`node:sqlite` in memory)                      |
+| -------------------------------- | ---------------------------- | --------------------------------------------------- |
+| Proves                           | "We sent this SQL text"      | "The SQL **works**": results, constraints, cascades |
+| Catches a typo in a column name? | ❌                           | ✅                                                  |
+| Speed                            | Instant                      | Still milliseconds (in memory)                      |
+
+Our repos only use 5 expo-sqlite methods (`execAsync`, `runAsync`, `getFirstAsync`, `getAllAsync`, `withTransactionAsync`), so a ~40-line **adapter** makes Node's SQLite look like expo-sqlite. The repo code runs **unchanged**, and the test runs the **real migrations** first. This is the **adapter pattern**: make one interface look like another.
+
+Why only declare a few types for `node:sqlite` (in `node-sqlite.d.ts`) instead of installing all of `@types/node`? Because app code runs on a phone: with Node's types loaded, `Buffer` or `fs` would type-check in app code and then crash on the device.
+
+### Idea 4 — Pure helper for the tricky part
+
+`copyName` is a pure function with a regex: `^(.*) \(copy(?: (\d+))?\)$` captures the base name and an optional number. Edge cases are tested: copies of copies, `(copy 9)` → `(copy 10)`, and names at the 60-character limit (the base is shortened, the suffix is kept).
+
+### Idea 5 — UI patterns
+
+- **Discoverable actions:** long press is invisible, so we also show a **⋮** button. Both open the same menu.
+- **Android's Alert has at most 3 buttons**, so a 4-action menu needs its own `ActionMenuDialog` (reusable later).
+- **One dialog state:** `{ mode: 'menu' | 'rename' | 'move', saved }`. Only one dialog can be open, and the menu hands over to the next dialog by changing `mode`.
+- **Refresh without flicker:** after an action we reload the list with `setData(await fetchCollection())` instead of `reload()`, which would show the spinner again.
+
+### Idea 6 — E2E: unique data and clean-up
+
+The Maestro flow (`.maestro/request-actions.yaml`) creates collections named with a **random number** (`evalScript: ${output.run = ...}`) so leftovers from earlier runs can never match, and it **deletes them at the end**. Tests should leave the app as they found it.
+
+**Environment lesson #N:** a floating video-call window covered the save button, so the test tapped the call. E2E tests need the screen to themselves.
+
+Tests now: **251** (+13, all repo tests on a real database).
+
+### Self-check
+
+<details>
+<summary><b>1. Why use <code>INSERT … SELECT</code> to duplicate instead of reading the row in JS and inserting it?</b></summary>
+
+One statement inside SQLite: the (possibly large) request JSON never travels to JavaScript and back, and there's no gap between the read and the write.
+
+</details>
+
+<details>
+<summary><b>2. What stops "move to collection 999" when it doesn't exist?</b></summary>
+
+The foreign key on `collection_id`: SQLite rejects the UPDATE with "FOREIGN KEY constraint failed" (foreign keys are ON in `migrateDb`).
+
+</details>
+
+<details>
+<summary><b>3. A fake database test passes, but the app crashes with "no such column". How?</b></summary>
+
+The fake only records SQL text; it never runs it. A real (in-memory) database would have failed the test.
 
 </details>
 

@@ -1,14 +1,21 @@
 import { FlashList } from '@shopify/flash-list';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback } from 'react';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useCallback, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { MoveRequestDialog } from '@/components/collections/MoveRequestDialog';
+import { ActionMenuDialog } from '@/components/ui/ActionMenuDialog';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/ScreenStates';
+import { TextPromptDialog } from '@/components/ui/TextPromptDialog';
 import {
   deleteSavedRequest,
+  duplicateSavedRequest,
   getCollection,
   listSavedRequests,
+  moveSavedRequest,
+  renameSavedRequest,
   type SavedRequest,
 } from '@/features/collections/collectionsRepo';
 import { useFocusData } from '@/hooks/useFocusData';
@@ -31,6 +38,22 @@ export default function CollectionScreen() {
     return { collection, requests };
   }, [db, collectionId]);
   const { data, setData, error, reload } = useFocusData(fetchCollection);
+
+  // Which dialog is open for which request (only one at a time).
+  const [dialog, setDialog] = useState<{
+    mode: 'menu' | 'rename' | 'move';
+    saved: SavedRequest;
+  } | null>(null);
+
+  // Reload the list without showing the loading spinner (no flicker after an action).
+  async function refresh() {
+    setData(await fetchCollection());
+  }
+
+  async function duplicate(saved: SavedRequest) {
+    await duplicateSavedRequest(db, saved.id);
+    await refresh();
+  }
 
   function openRequest(saved: SavedRequest) {
     useRequestStore.getState().loadRequest(saved.request);
@@ -96,10 +119,10 @@ export default function CollectionScreen() {
         renderItem={({ item }) => (
           <Pressable
             onPress={() => openRequest(item)}
-            onLongPress={() => confirmDelete(item)}
+            onLongPress={() => setDialog({ mode: 'menu', saved: item })}
             accessibilityRole="button"
             accessibilityLabel={item.name}
-            accessibilityHint="Opens this request. Long press to delete."
+            accessibilityHint="Opens this request. Long press for more options."
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}
           >
             <Text style={[styles.method, { color: METHOD_COLORS[item.request.method] }]}>
@@ -113,9 +136,71 @@ export default function CollectionScreen() {
                 {item.request.url}
               </Text>
             </View>
+            {/* A visible ⋮ button: long press alone is hard to discover. */}
+            <Pressable
+              onPress={() => setDialog({ mode: 'menu', saved: item })}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel={`More options for ${item.name}`}
+            >
+              <Ionicons name="ellipsis-vertical" size={20} color={colors.textMuted} />
+            </Pressable>
           </Pressable>
         )}
       />
+
+      {dialog?.mode === 'menu' && (
+        <ActionMenuDialog
+          title={dialog.saved.name}
+          onClose={() => setDialog((d) => (d?.mode === 'menu' ? null : d))}
+          actions={[
+            {
+              label: 'Rename',
+              icon: 'pencil-outline',
+              onPress: () => setDialog({ mode: 'rename', saved: dialog.saved }),
+            },
+            { label: 'Duplicate', icon: 'copy-outline', onPress: () => duplicate(dialog.saved) },
+            {
+              label: 'Move to…',
+              icon: 'folder-open-outline',
+              onPress: () => setDialog({ mode: 'move', saved: dialog.saved }),
+            },
+            {
+              label: 'Delete',
+              icon: 'trash-outline',
+              destructive: true,
+              onPress: () => confirmDelete(dialog.saved),
+            },
+          ]}
+        />
+      )}
+
+      {dialog?.mode === 'rename' && (
+        <TextPromptDialog
+          title="Rename request"
+          initialValue={dialog.saved.name}
+          confirmLabel="Save"
+          onConfirm={async (name) => {
+            await renameSavedRequest(db, dialog.saved.id, name);
+            await refresh();
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+
+      {dialog?.mode === 'move' && (
+        <MoveRequestDialog
+          requestName={dialog.saved.name}
+          currentCollectionId={collectionId}
+          onMove={async (target) => {
+            await moveSavedRequest(db, dialog.saved.id, target.id);
+            setDialog(null);
+            await refresh();
+            Alert.alert('Moved', `"${dialog.saved.name}" is now in "${target.name}".`);
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </View>
   );
 }
