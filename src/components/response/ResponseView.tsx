@@ -2,7 +2,9 @@ import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { SearchBar } from '@/components/ui/SearchBar';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
+import { searchText, type Segment } from '@/features/search/searchText';
 import { summarize, type CheckResult } from '@/features/checks/runChecks';
 import { statusColor } from '@/features/http/statusColor';
 import type { HttpResponse, RequestError } from '@/features/http/types';
@@ -71,6 +73,7 @@ function ResponsePanel({
   // A failed check is the most important news: open the Checks tab straight away.
   const [tab, setTab] = useState<ResponseTab>(checks.total > 0 && !allPassed ? 'checks' : 'body');
   const [copied, setCopied] = useState(false);
+  const [query, setQuery] = useState(''); // search inside the body
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Clear the "Copied" timer if the panel disappears first.
@@ -156,9 +159,7 @@ function ResponsePanel({
         ) : body === '' ? (
           <Text style={styles.muted}>Empty body.</Text>
         ) : (
-          <Text style={styles.code} selectable>
-            {body}
-          </Text>
+          <BodyWithSearch body={body} query={query} onQueryChange={setQuery} />
         ))}
 
       {tab === 'headers' &&
@@ -198,6 +199,67 @@ function ResponsePanel({
   );
 }
 
+// The body, with a search box. While searching, only the matching lines are shown
+// (grep-style), with line numbers and highlighted matches: much easier to read on a phone
+// than scrolling through a long JSON looking for the highlights.
+function BodyWithSearch({
+  body,
+  query,
+  onQueryChange,
+}: {
+  body: string;
+  query: string;
+  onQueryChange: (query: string) => void;
+}) {
+  const styles = useStyles();
+  // Derived during render: recomputed only when body/query change (cheap, even for 50 KB).
+  const result = searchText(body, query);
+
+  return (
+    <View style={styles.bodyArea}>
+      <SearchBar value={query} onChangeText={onQueryChange} placeholder="Search in body" />
+      {result === null ? (
+        <Text style={styles.code} selectable>
+          {body}
+        </Text>
+      ) : result.matchCount === 0 ? (
+        <Text style={styles.muted}>No matches.</Text>
+      ) : (
+        <>
+          <Text style={styles.muted}>
+            {result.matchCount} {result.matchCount === 1 ? 'match' : 'matches'} in{' '}
+            {result.lineCount} {result.lineCount === 1 ? 'line' : 'lines'}
+            {result.truncated ? ` (showing the first ${result.lines.length})` : ''}
+          </Text>
+          {result.lines.map((line) => (
+            <View key={line.lineNumber} style={styles.matchLine}>
+              <Text style={[styles.code, styles.lineNumber]}>{line.lineNumber}</Text>
+              <Text style={[styles.code, styles.lineText]} selectable>
+                {/* Leading spaces (JSON indentation) only waste width in this list. */}
+                {trimLeadingSpace(line.segments).map((segment, i) =>
+                  segment.match ? (
+                    <Text key={i} style={styles.highlight}>
+                      {segment.text}
+                    </Text>
+                  ) : (
+                    segment.text
+                  ),
+                )}
+              </Text>
+            </View>
+          ))}
+        </>
+      )}
+    </View>
+  );
+}
+
+function trimLeadingSpace(segments: Segment[]): Segment[] {
+  const [first, ...rest] = segments;
+  if (!first || first.match) return segments;
+  return [{ ...first, text: first.text.trimStart() }, ...rest];
+}
+
 const ERROR_TITLES: Record<RequestError['kind'], string> = {
   'invalid-url': 'Invalid URL',
   'invalid-json': 'Invalid JSON body',
@@ -226,6 +288,11 @@ function prettyBody(text: string, contentType: string): string {
 const monospace = Platform.select({ ios: 'Menlo', default: 'monospace' });
 
 const useStyles = makeStyles((colors) => ({
+  bodyArea: { gap: spacing.sm },
+  matchLine: { flexDirection: 'row', gap: spacing.sm },
+  lineNumber: { color: colors.textMuted, minWidth: 28, textAlign: 'right' },
+  lineText: { flex: 1 },
+  highlight: { backgroundColor: colors.highlight, color: colors.text, fontWeight: '700' },
   checkSummary: { fontSize: fontSize.sm, fontWeight: '700' },
   checkRow: { flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.xs },
   checkIcon: { fontSize: fontSize.md },

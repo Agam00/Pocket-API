@@ -1,0 +1,41 @@
+# Search inside a response body: only matching lines are shown, with a counter.
+# jsonplaceholder /users returns 10 users, each with an "email" field and one in Gwenborough.
+# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
+appId: host.exp.exponent
+name: Search inside a response
+---
+- runFlow: subflows/open-app.yaml
+
+- tapOn: 'Request'
+- tapOn: 'New request'
+- runFlow:
+    when:
+      visible: 'Start a new request?'
+    commands:
+      - tapOn: 'NEW REQUEST'
+- tapOn: 'Request URL'
+- inputText: 'https://jsonplaceholder.typicode.com/users'
+- hideKeyboard
+- tapOn: 'Send GET request'
+- scrollUntilVisible:
+    element: 'Search in body'
+    timeout: 20000
+
+# One city → 1 match
+- tapOn: 'Search in body'
+- inputText: 'Gwenborough'
+- hideKeyboard
+- assertVisible: '1 match in 1 line'
+- takeScreenshot: response-search-one
+
+# A field every user has → 10 matches (case doesn't matter)
+- tapOn: 'Clear search'
+- tapOn: 'Search in body'
+- inputText: 'EMAIL'
+- hideKeyboard
+- assertVisible: '10 matches in 10 lines'
+- takeScreenshot: response-search-ten
+
+# Clear → the full body is back
+- tapOn: 'Clear search'
+- assertNotVisible: '.*matches in.*'
