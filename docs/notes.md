@@ -31,6 +31,26 @@
   - [0.20 Deep dive: `"main": "expo-router/entry"`](#020-deep-dive-main-expo-routerentry)
   - [0.21 Resetting the project (blank slate)](#021-resetting-the-project-blank-slate)
   - [0.22 Git & GitHub setup](#022-git--github-setup)
+- [Phase 1 — Static UI & Navigation](#phase-1--static-ui--navigation)
+  - [1.1 Bottom tabs with 4 screens](#11-bottom-tabs-with-4-screens)
+  - [1.2 Reusable UI components + the top of the Request screen](#12-reusable-ui-components--the-top-of-the-request-screen)
+  - [1.3 Key-value editor, body editor & the keyboard](#13-key-value-editor-body-editor--the-keyboard)
+- [Phase 2 — The Request Engine](#phase-2--the-request-engine)
+  - [2.0 API styles & data formats (Q&A)](#20-before-we-started-api-styles--data-formats-qa)
+  - [2.1 The request engine](#21-the-request-engine-fetch-buildurl-timeout--cancel)
+  - [2.2 Response panel + params ↔ URL sync](#22-response-panel--params--url-sync)
+  - [2.3 Unit tests with Jest](#23-unit-tests-with-jest)
+  - [Phase 2 status](#-phase-2-status)
+- [Phase 3 — State Management](#phase-3--state-management)
+  - [3.1 Zustand: a global request store](#31-zustand-a-global-request-store)
+- [Phase 4 — Persistence: History & Collections](#phase-4--persistence-history--collections)
+  - [4.1 SQLite + auto-saved history](#41-sqlite--auto-saved-history)
+  - [4.2 Collections](#42-collections-foreign-keys-joins-dynamic-routes--dialogs)
+  - [4.3 "Type less"](#43-type-less-making-the-app-easy-to-use-on-a-phone)
+- [Phase 5 — Environments, Auth & Security](#phase-5--environments-auth--security)
+  - [5.1 Environments and `{{variables}}`](#51-environments-and-variables)
+  - [5.2 Auth tab + encrypted secrets](#52-auth-tab--encrypted-secrets)
+  - [6.1 cURL import & export](#61-curl-import--export)
 
 ---
 
@@ -1432,6 +1452,2524 @@ git commit -m "feat: ..."   # save a snapshot
 git push                    # upload to GitHub
 git log --oneline           # list commits
 ```
+
+---
+
+# Phase 1 — Static UI & Navigation
+
+Goal of this phase: build the app's **screens and UI** (no real networking yet).
+Branch: `feat/phase-1-tabs`
+
+## 1.1 Bottom tabs with 4 screens
+
+### What we built
+
+```
+src/app/
+├── _layout.tsx            ← ROOT: a Stack (holds the tabs, later: modals)
+└── (tabs)/
+    ├── _layout.tsx        ← the bottom tab bar (4 tabs)
+    ├── index.tsx          ← 🚀 Request    →  route "/"
+    ├── collections.tsx    ← 📁 Collections →  route "/collections"
+    ├── history.tsx        ← 🕘 History    →  route "/history"
+    └── settings.tsx       ← ⚙️ Settings   →  route "/settings"
+```
+
+Installed: `@expo/vector-icons` (with `npx expo install`, so the version matches SDK 58). It contains icon sets like **Ionicons** — works in Expo Go, no setup.
+
+### Idea 1 — Navigators inside navigators (Stack → Tabs)
+
+```
+Root Stack                         (src/app/_layout.tsx)
+└── (tabs)  ← one "card" in the stack
+    ├── Request
+    ├── Collections
+    ├── History
+    └── Settings
+(later) ├── Import cURL modal      ← opens ON TOP of the tabs
+        └── Code snippet modal
+```
+
+**Why not just make tabs the root?** Because later we need screens that open **on top of** the tab bar (modals, "edit request" screens). A Stack can push those over the tabs. So: **Stack outside, Tabs inside.** This is the most common layout in real apps.
+
+**Root layout:**
+
+```tsx
+export default function RootLayout() {
+  return (
+    <Stack>
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+    </Stack>
+  );
+}
+```
+
+- `<Stack.Screen name="(tabs)">` → configures the `(tabs)` folder as a screen of the stack.
+- `headerShown: false` → hide the **stack's** header. Otherwise you'd get **two** headers (stack header + tab header) stacked on top of each other.
+
+### Idea 2 — Groups: `(tabs)` folder
+
+A folder name in **parentheses** is a **group**:
+
+- It lets you put screens together and give them **their own `_layout.tsx`** (here: the tab bar).
+- It does **not** appear in the URL. `src/app/(tabs)/history.tsx` is `/history`, not `/tabs/history`.
+
+### Idea 3 — The tab layout
+
+```tsx
+<Tabs
+  screenOptions={{ tabBarActiveTintColor: ACTIVE_COLOR, tabBarInactiveTintColor: INACTIVE_COLOR }}
+>
+  <Tabs.Screen
+    name="index" // ← must match the FILE name: (tabs)/index.tsx
+    options={{
+      title: 'Request', // ← text in the tab bar AND the header
+      tabBarIcon: ({ focused, size }) => (
+        <TabIcon focused={focused} size={size} filled="rocket" outline="rocket-outline" />
+      ),
+    }}
+  />
+  ...
+</Tabs>
+```
+
+| Piece           | Meaning                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------ |
+| `<Tabs>`        | A bottom-tab navigator. Each **file** in the folder becomes a tab.                         |
+| `screenOptions` | Options for **all** tabs (shared colors)                                                   |
+| `<Tabs.Screen>` | Options for **one** tab: its title, icon, order                                            |
+| `name`          | The file name (without `.tsx`). Order of `<Tabs.Screen>` = order in the tab bar            |
+| `title`         | Label under the icon + header title                                                        |
+| `tabBarIcon`    | A **function** that returns the icon. The tab bar calls it with `{ focused, color, size }` |
+
+**Why is `tabBarIcon` a function, not just an icon?** Because the icon must **change** depending on whether the tab is selected (`focused`). The tab bar calls our function again each time selection changes, passing the new `focused` value.
+
+### Idea 4 — A small component: `TabIcon`
+
+```tsx
+const ACTIVE_COLOR = '#208AEF';
+const INACTIVE_COLOR = '#8E8E93';
+
+function TabIcon({ focused, size, filled, outline }: TabIconProps) {
+  return (
+    <Ionicons
+      name={focused ? filled : outline}
+      size={size}
+      color={focused ? ACTIVE_COLOR : INACTIVE_COLOR}
+    />
+  );
+}
+```
+
+- **Props**: data passed into a component, like function arguments. `TabIcon` receives 4 props.
+- **Ternary** `condition ? a : b` → selected tab gets the **filled** blue icon, others the grey **outline**.
+- **Constants** (`ACTIVE_COLOR`) instead of repeating `'#208AEF'` everywhere → change in one place. (These become proper theme tokens in Phase 5.)
+- Icon names: browse at **https://icons.expo.fyi** (filter by Ionicons).
+
+### Idea 5 — TypeScript bits used here
+
+```tsx
+import type { ComponentProps } from 'react';
+type IconName = ComponentProps<typeof Ionicons>['name'];
+```
+
+- `ComponentProps<typeof Ionicons>` = "the type of all props Ionicons accepts".
+- `['name']` = pick just the `name` prop's type → a union of **all valid icon names**.
+- Result: `filled="rokcet"` (typo) is a **type error**. TypeScript protects us.
+- `import type` = import only a type (removed when bundling, no runtime cost).
+
+```tsx
+type TabIconProps = { focused: boolean; size: number; filled: IconName; outline: IconName };
+```
+
+A **type** describing the props object. `{ focused, size, ... }: TabIconProps` = **destructuring**: take these fields out of the props object as separate variables.
+
+### Problems we hit (and the lesson)
+
+1. **TypeScript error: `color` type mismatch.** The tab bar passes `color` as `ColorValue` (can be a string, a number, or a platform color object). Ionicons only accepts a string or platform color → TS refused. **Fix:** choose the color ourselves from `focused`. **Lesson:** strict TypeScript catches mismatches between libraries _before_ they become runtime bugs.
+2. **Lint error: `react/display-name`.** First version used a function that _returned_ an anonymous component (`tabIcon('rocket', ...)`). React DevTools can't show a name for those. **Fix:** a normal named component `TabIcon`. **Lesson:** prefer simple, named components.
+
+### Screens (placeholders for now)
+
+Each tab is a simple screen:
+
+```tsx
+export default function HistoryScreen() {
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>History</Text>
+      <Text style={styles.subtitle}>Every request you send will be listed here.</Text>
+    </View>
+  );
+}
+```
+
+Remember: route files must **`export default`** a component.
+
+### 🎤 Interview-ready
+
+- **"How is navigation structured in your app?"** — "A root Stack from Expo Router that contains a bottom-tab group with four screens. Modals and detail screens are pushed on the root stack so they cover the tab bar. Routes are file-based, so every screen has a URL and supports deep links."
+- **"What's a route group?"** — "A folder in parentheses. It shares a layout between screens without adding a segment to the URL."
+
+### Self-check
+
+<details>
+<summary><b>1. How would you add a 5th tab called "Monitor"?</b></summary>
+
+Create `src/app/(tabs)/monitor.tsx` (default-export a component), then add a `<Tabs.Screen name="monitor" options={{ title: 'Monitor', tabBarIcon: ... }} />` in `(tabs)/_layout.tsx`.
+
+</details>
+
+<details>
+<summary><b>2. Why does the root layout set <code>headerShown: false</code> for <code>(tabs)</code>?</b></summary>
+
+Both the Stack and the Tabs show a header. Hiding the Stack's header for the tabs screen avoids a double header.
+
+</details>
+
+<details>
+<summary><b>3. What URL does <code>src/app/(tabs)/settings.tsx</code> have?</b></summary>
+
+`/settings` — groups in parentheses don't add to the URL.
+
+</details>
+
+---
+
+## 1.2 Reusable UI components + the top of the Request screen
+
+Branch: `feat/phase-1-ui-components`
+
+### What we built
+
+```
+src/
+├── theme/tokens.ts            ← design tokens (colors, spacing, radius, font sizes)
+├── types/http.ts              ← HttpMethod type + method colors
+├── components/ui/
+│   ├── Button.tsx             ← Send button (primary / secondary)
+│   ├── Input.tsx              ← text field with blue border when focused
+│   ├── Chip.tsx               ← small pill (GET, POST, ...)
+│   └── SegmentedTabs.tsx      ← Params | Headers | Body | Auth switcher
+└── app/(tabs)/index.tsx       ← Request screen now uses all of them
+```
+
+Request screen now looks like:
+
+```
+┌─────────────────────────────────────────┐
+│ (GET) (POST) (PUT) (PATCH) (DELETE) →   │  ← chips, scroll sideways
+│ [ https://api.example.com/users ] [Send]│  ← Input + Button
+│ ┃ Params ┃ Headers ┃ Body ┃ Auth ┃      │  ← SegmentedTabs
+│ ┌ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┐   │
+│   Query params editor goes here.        │  ← changes with the tab
+│ └ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┘   │
+└─────────────────────────────────────────┘
+```
+
+### Idea 1 — Why reusable components?
+
+Instead of styling every button by hand on every screen, we build **one** `Button` and reuse it.
+
+- Change the look once → it changes everywhere.
+- Screens stay short and readable.
+- Accessibility (screen reader labels) is done once, correctly.
+
+Rule from the blueprint: **one component per file, named exports** (`export function Button`), not `export default`. (Route files in `src/app/` are the exception: Expo Router **needs** `export default` there.)
+
+### Idea 2 — Design tokens (`src/theme/tokens.ts`)
+
+```ts
+export const colors = { primary: '#208AEF', border: '#D0D5DD', text: '#101828', ... } as const;
+export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
+export const radius = { sm: 6, md: 10, full: 999 } as const;
+```
+
+- Components write `padding: spacing.md` instead of `padding: 12`.
+- Consistent look: everything uses the same 5 spacing sizes.
+- **`as const`** makes the values read-only and exact (`12`, not just `number`).
+- `radius.full = 999` → so round it becomes a pill shape.
+- Phase 5 adds dark colors with the same names.
+
+### Idea 3 — `useState`: the screen remembers things
+
+```tsx
+const [method, setMethod] = useState<HttpMethod>('GET');
+const [url, setUrl] = useState('');
+const [editorTab, setEditorTab] = useState<EditorTab>('params');
+```
+
+`useState(initial)` returns **two things**:
+
+1. the **current value** (`method`)
+2. a **function to change it** (`setMethod`)
+
+When you call `setMethod('POST')`, React **re-runs** the component function with the new value and updates the screen. You never change the screen directly — you change **state**, and the screen follows.
+
+```
+tap "POST" chip → setMethod('POST') → React re-renders → POST chip now selected
+```
+
+`useState<HttpMethod>(...)` — the `<HttpMethod>` tells TypeScript which values are allowed. `setMethod('BANANA')` → type error.
+
+### Idea 4 — Controlled input
+
+```tsx
+<Input value={url} onChangeText={setUrl} />
+```
+
+- **`value={url}`** → the box always shows what's in state.
+- **`onChangeText={setUrl}`** → every keystroke updates state.
+- State is the single source of truth → we can use `url` anywhere, e.g. `disabled={url.trim() === ''}` (Send is greyed out until you type a URL).
+
+### Idea 5 — Props & "lifting state up"
+
+`Chip` and `SegmentedTabs` **don't keep their own selected state**. The **screen** owns it and passes it down:
+
+```tsx
+<Chip label="POST" selected={method === 'POST'} onPress={() => setMethod('POST')} />
+<SegmentedTabs options={EDITOR_TABS} value={editorTab} onChange={setEditorTab} />
+```
+
+- **Data goes down** as props (`selected`, `value`).
+- **Events go up** as callback props (`onPress`, `onChange`).
+
+This is called **lifting state up**: the state lives in the nearest parent that needs it. Here the screen needs `method` (later, to send the request), so the screen owns it — not the chip.
+
+### Idea 6 — Rendering a list with `.map()` and `key`
+
+```tsx
+{
+  HTTP_METHODS.map((m) => (
+    <Chip
+      key={m}
+      label={m}
+      selected={m === method}
+      color={METHOD_COLORS[m]}
+      onPress={() => setMethod(m)}
+    />
+  ));
+}
+```
+
+- `.map()` turns an array of data into an array of components.
+- **`key`** — a unique, stable id per item. React uses it to know which item is which when the list changes. Use an id (here the method name), **not** the array index if items can be reordered/removed.
+
+### Idea 7 — `Pressable` and the `pressed` state
+
+```tsx
+<Pressable
+  onPress={onPress}
+  style={({ pressed }) => [styles.base, styles.primary, pressed && styles.primaryPressed, disabled && styles.disabled]}
+>
+```
+
+- `Pressable` = the modern way to make anything tappable (newer and more flexible than `TouchableOpacity`).
+- `style` can be a **function** that receives `{ pressed }` → button turns darker while your finger is on it.
+- **Style arrays**: later styles override earlier ones. `false` entries are ignored, so `pressed && styles.x` is a neat way to add a style conditionally.
+
+### Idea 8 — Accessibility (screen readers)
+
+Every pressable has:
+
+```tsx
+accessibilityRole="button"            // "this is a button"
+accessibilityLabel="Send GET request" // what the screen reader says
+accessibilityState={{ disabled }}     // "dimmed" / "selected"
+```
+
+Blind users use **TalkBack** (Android) / **VoiceOver** (iOS), which read these out loud. Blueprint rule: every `Pressable` gets a label and role. It's also how E2E tests (Maestro, Phase 9) find elements.
+
+### Idea 9 — `Input`: wrapping a built-in component
+
+```tsx
+export function Input({ style, onFocus, onBlur, ...rest }: TextInputProps) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <TextInput
+      autoCapitalize="none"
+      autoCorrect={false}
+      {...rest}
+      onFocus={(e) => {
+        setFocused(true);
+        onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        setFocused(false);
+        onBlur?.(e);
+      }}
+      style={[styles.input, focused && styles.focused, style]}
+    />
+  );
+}
+```
+
+- **`TextInputProps`** → our `Input` accepts **every** prop a normal `TextInput` accepts.
+- **`...rest`** (rest/spread) → "take all the other props and pass them through".
+- Own state `focused` → blue border while typing. (Local UI state like this is fine inside the component — nobody else needs it.)
+- `onFocus?.(e)` → **optional chaining call**: call the parent's `onFocus` only if one was given.
+- `autoCapitalize="none"`, `autoCorrect={false}` → URLs and header names must not get auto-capitalised or "corrected".
+- `style` comes **last** in the array, so a screen can override (`style={styles.urlInput}` adds `flex: 1`).
+
+### Idea 10 — Generic component: `SegmentedTabs<T>`
+
+```tsx
+export function SegmentedTabs<T extends string>({ options, value, onChange }: SegmentedTabsProps<T>) { ... }
+```
+
+- `<T extends string>` = "T is some set of strings, decided by whoever uses me".
+- Used with `EDITOR_TABS` → T becomes `'params' | 'headers' | 'body' | 'auth'`.
+- So `onChange` gives back exactly that type, and `setEditorTab` accepts it — no casting.
+- One component works for **any** set of tabs (we'll reuse it for Body | Headers in the response panel).
+
+### Idea 11 — `HttpMethod` type from an array (`src/types/http.ts`)
+
+```ts
+export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
+export type HttpMethod = (typeof HTTP_METHODS)[number];
+```
+
+- The **array** is used at runtime (to draw the chips).
+- The **type** is computed from the array → one list, no duplication.
+- `Record<HttpMethod, string>` for `METHOD_COLORS` → TypeScript errors if a method is missing a color.
+
+### Idea 12 — Layout tricks used
+
+| Code                                  | Effect                                                       |
+| ------------------------------------- | ------------------------------------------------------------ |
+| `urlRow: { flexDirection: 'row' }`    | URL box and Send button side by side                         |
+| `urlInput: { flex: 1 }`               | URL box takes all remaining width; button keeps its own size |
+| `segment: { flex: 1 }`                | each tab gets an equal share                                 |
+| `<ScrollView horizontal>`             | method chips scroll sideways if they don't fit               |
+| `keyboardShouldPersistTaps="handled"` | taps on buttons work even while keyboard is open             |
+| `gap: spacing.md`                     | space between children without margins on each one           |
+
+### 🎤 Interview-ready
+
+- **"Controlled vs uncontrolled input?"** — "Controlled: the value lives in React state and the input shows `value={state}`; every change goes through `onChangeText`. Uncontrolled: the input keeps its own value and you read it when needed. I use controlled inputs so other parts of the UI can react to the value, like disabling Send when the URL is empty."
+- **"What does lifting state up mean?"** — "Moving state to the closest common parent of the components that need it, then passing the value down as props and changes up via callbacks."
+- **"Why `key` in lists?"** — "So React can match items between renders and update only what changed. Keys must be unique and stable — not the index if items move."
+
+### Self-check
+
+<details>
+<summary><b>1. Why doesn't <code>Chip</code> store whether it's selected?</b></summary>
+
+Because only one method can be selected and the screen needs to know which one. If each chip had its own state, they couldn't coordinate. The parent owns `method` and tells each chip `selected={m === method}`.
+
+</details>
+
+<details>
+<summary><b>2. What happens step by step when you type "h" in the URL box?</b></summary>
+
+`onChangeText('h')` → `setUrl('h')` → React re-renders `RequestScreen` with `url = 'h'` → `Input` shows `h`, and `disabled={url.trim() === ''}` is now false so Send becomes active.
+
+</details>
+
+<details>
+<summary><b>3. Why is <code>style</code> last in Input's style array?</b></summary>
+
+Later styles override earlier ones, so a screen can customise the input (e.g. `flex: 1`) without changing the component.
+
+</details>
+
+---
+
+## 1.3 Key-value editor, body editor & the keyboard
+
+Branch: `feat/phase-1-key-value-editor`
+
+### What we built
+
+```
+src/
+├── utils/id.ts                          ← createId(): short random id
+├── types/http.ts                        ← + KeyValue type, createKeyValue(), BodyType
+├── components/request/
+│   ├── KeyValueEditor.tsx               ← rows of [☑] [key] [value] [✕] + "+ Add"
+│   └── BodyEditor.tsx                   ← None | JSON | Text | Form + editor
+├── app/(tabs)/_layout.tsx               ← + tabBarHideOnKeyboard
+└── app/(tabs)/index.tsx                 ← Params / Headers / Body tabs now work
+```
+
+```
+ ┃ Params (2) ┃ Headers ┃ Body ┃ Auth ┃     ← count of rows that will be sent
+ [☑] [ page    ] [ 2      ] [✕]
+ [☐] [ debug   ] [ true   ] [✕]            ← unticked = greyed, won't be sent
+ [         + Add          ]
+```
+
+### Idea 1 — The `KeyValue` data shape
+
+```ts
+export type KeyValue = { id: string; key: string; value: string; enabled: boolean };
+
+export function createKeyValue(): KeyValue {
+  return { id: createId(), key: '', value: '', enabled: true };
+}
+```
+
+- Params, headers and form fields are all the **same shape** → **one** editor component handles all three.
+- **`id`** is used as the React `key`. Why not the array index? If you delete row 1, every row after it shifts index → React would mix up which input is which (text appears in the wrong row, focus jumps). A stable id avoids that.
+- **`enabled`** → like Postman's checkbox: keep a row but don't send it.
+
+### Idea 2 — Immutable updates (THE most important idea here)
+
+In React you **never change state in place**. You build a **new** array/object.
+
+```tsx
+// ❌ WRONG — mutates the existing array. React compares old vs new, sees the SAME array, doesn't re-render.
+rows[0].key = 'page';
+onChange(rows);
+
+// ✅ RIGHT — new array, new object for the changed row.
+onChange(rows.map((row) => (row.id === id ? { ...row, ...changes } : row)));
+```
+
+The 3 patterns you'll use forever:
+
+| Action     | Code                                                    | Why                                              |
+| ---------- | ------------------------------------------------------- | ------------------------------------------------ |
+| **Add**    | `[...rows, newRow]`                                     | copy all rows + the new one at the end           |
+| **Update** | `rows.map(r => r.id === id ? { ...r, ...changes } : r)` | new array; only the matching row is a new object |
+| **Remove** | `rows.filter(r => r.id !== id)`                         | new array without that row                       |
+
+- `...` (**spread**) copies: `[...rows]` copies an array, `{ ...row }` copies an object.
+- `{ ...row, ...changes }` → copy the row, then overwrite with changes. E.g. `{ ...row, enabled: false }`.
+
+**Why React wants this:** React decides whether to re-render by checking if the value is a **different object** (`old !== new`). A fast check — but it only works if you create new objects when something changes.
+
+### Idea 3 — `Partial<Omit<KeyValue, 'id'>>`
+
+```tsx
+function updateRow(id: string, changes: Partial<Omit<KeyValue, 'id'>>) { ... }
+updateRow(row.id, { key: 'page' });
+updateRow(row.id, { enabled: false });
+```
+
+- `Omit<KeyValue, 'id'>` → `{ key, value, enabled }` (you're not allowed to change the id).
+- `Partial<...>` → every field becomes optional, so you can pass just one.
+- One function handles every kind of edit.
+
+### Idea 4 — A "controlled" component with no state
+
+`KeyValueEditor` has **no `useState`**. It receives `rows` and reports changes with `onChange(newRows)`. The **screen** owns the state:
+
+```tsx
+const [params, setParams] = useState<KeyValue[]>([]);
+<KeyValueEditor rows={params} onChange={setParams} />;
+```
+
+Same idea as a controlled `<Input value onChangeText>`, but for a whole list. Benefits:
+
+- The screen can **read** params anywhere (e.g. "Params (2)" count, and in Phase 2 to build the URL).
+- Same component reused for headers and form fields — each with its own state in the screen.
+
+### Idea 5 — Derived values: compute, don't store
+
+```tsx
+function countActive(rows: KeyValue[]) {
+  return rows.filter((row) => row.enabled && row.key.trim() !== '').length;
+}
+// label: withCount('Params', countActive(params))  →  "Params (2)"
+```
+
+> Update (2.1): `countActive` was replaced by the shared `activeRows(rows).length` (now in `src/features/http/activeRows.ts`) — the same filter decides both the counter and what gets sent.
+
+We **don't** keep a separate `paramsCount` state. It's calculated from `params` on every render. **Rule:** if something can be calculated from existing state, calculate it — storing it twice means they can get out of sync.
+
+### Idea 6 — Conditional rendering
+
+```tsx
+{rows.length === 0 && <Text>No query params yet.</Text>}           // empty state
+{editorTab === 'params' && <KeyValueEditor ... />}                   // show only the active tab
+{(bodyType === 'json' || bodyType === 'raw') && <Input multiline />}
+```
+
+`condition && <X />` → renders `<X />` only when true.
+⚠️ Careful with numbers: `{rows.length && <X />}` renders a **"0"** on screen when the list is empty! Always compare: `rows.length === 0`, `rows.length > 0`.
+
+**Empty states** — the blueprint rule: an empty list should look intentional ("No query params yet."), not broken.
+
+### Idea 7 — Body editor
+
+- Chips choose the body type: **None / JSON / Text / Form** (`Record<BodyType, string>` maps each type to its label; TypeScript forces a label for every type).
+- **JSON / Text** → multi-line `Input`:
+  - `multiline` → many lines, Enter adds a new line.
+  - `textAlignVertical="top"` → on Android, text starts at the top (default is centered).
+  - Monospace font via `Platform.select({ ios: 'Menlo', default: 'monospace' })` → code-like look.
+- **Form** (`x-www-form-urlencoded`) → reuses `KeyValueEditor`. Reuse paying off already.
+- `flexWrap: 'wrap'` → chips go to the next line if they don't fit.
+
+### Idea 8 — The keyboard problem
+
+**Problem:** On a phone the keyboard slides up and **covers** the inputs at the bottom.
+
+**Why it's tricky now:** Expo apps on Android are **edge-to-edge** (the app draws behind the status bar and navigation bar). In that mode Android **no longer shrinks the screen** when the keyboard opens — the app must handle it.
+
+**Our fix** (recommended by the Expo docs for apps running in Expo Go):
+
+```tsx
+const headerHeight = useHeaderHeight(); // from 'expo-router/react-navigation'
+
+<KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={headerHeight}>
+  <ScrollView keyboardShouldPersistTaps="handled"> ... </ScrollView>
+</KeyboardAvoidingView>;
+```
+
+| Piece                                   | What it does                                                                                                  |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `KeyboardAvoidingView`                  | Listens for the keyboard and changes its own size/padding so content isn't hidden                             |
+| `behavior="padding"`                    | Adds bottom padding = keyboard height. Docs: set it on **both** platforms; `padding` usually works best       |
+| `keyboardVerticalOffset={headerHeight}` | The view sits **below** the header; this tells it how far down it starts, so the math is right                |
+| `ScrollView` inside                     | With the padding added, you can scroll the focused input into view                                            |
+| `keyboardShouldPersistTaps="handled"`   | Tapping a button while the keyboard is open works on the first tap (otherwise first tap only closes keyboard) |
+| `tabBarHideOnKeyboard: true`            | Hides the tab bar while typing, so it doesn't float above the keyboard                                        |
+
+**Alternative (later):** `react-native-keyboard-controller` — more powerful (auto-scrolls to the focused input), but **not included in Expo Go**, needs a development build. We'll consider it when we move to a dev build.
+
+### Idea 9 — Small touches
+
+- **`hitSlop={8}`** on the checkbox and ✕ icons → the tappable area extends 8dp beyond the icon. Small icons are hard to hit with a finger.
+- **`accessibilityRole="checkbox"`** + `accessibilityState={{ checked }}` → screen reader says "checkbox, checked".
+- **Labels per row** (`Key, row 2`) → screen reader users know which row they're in.
+
+### Idea 10 — `createId()`
+
+```ts
+export function createId(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+```
+
+Time (base-36) + a random part → e.g. `"lz4k8f2a-9x1c3"`. Unique enough for list keys. When we save to the database (Phase 4) we may switch to proper UUIDs (`expo-crypto`'s `randomUUID()`).
+
+### Verification note
+
+We checked Metro can bundle the app with `npx expo export --platform android --no-bytecode`. (Without `--no-bytecode`, the extra Hermes bytecode step failed on this PC with `spawn UNKNOWN` — Windows blocked the compiler program. It doesn't affect `npx expo start`.)
+
+### 🎤 Interview-ready
+
+- **"Why shouldn't you mutate state?"** — "React detects changes by reference. If I mutate an array and pass the same reference to setState, React sees no change and skips the render. Creating new arrays/objects with spread, map and filter makes changes detectable and keeps previous state intact."
+- **"Why not use the index as a key?"** — "If items are inserted, removed or reordered, indexes shift and React reuses the wrong component instance — inputs show the wrong text or lose focus. A stable id per item avoids that."
+- **"How do you handle the keyboard covering inputs?"** — "KeyboardAvoidingView with padding behavior and a header offset around a ScrollView, plus keyboardShouldPersistTaps. On Android edge-to-edge the window doesn't resize, so the app must handle it. For complex forms I'd use react-native-keyboard-controller in a dev build."
+
+### Self-check
+
+<details>
+<summary><b>1. Write the code to toggle row "abc" off.</b></summary>
+
+`onChange(rows.map((r) => (r.id === 'abc' ? { ...r, enabled: false } : r)))` — or with our helper: `updateRow('abc', { enabled: false })`.
+
+</details>
+
+<details>
+<summary><b>2. Why does the Params tab label update by itself when you tick a row?</b></summary>
+
+Ticking calls `setParams(newRows)` → the screen re-renders → `countActive(params)` is recalculated during render → the label shows the new number. No extra state needed.
+
+</details>
+
+<details>
+<summary><b>3. What would <code>{rows.length && &lt;List /&gt;}</code> show for an empty list?</b></summary>
+
+The number `0` as text — `0 && x` evaluates to `0`, and React renders numbers. Use `rows.length > 0 && ...`.
+
+</details>
+
+---
+
+# Phase 2 — The Request Engine
+
+Goal of this phase: the **Send** button really talks to servers. We use the built-in `fetch` — no library.
+
+## 2.0 Before we started: API styles & data formats (Q&A)
+
+Questions you asked before Phase 2, kept here for revision.
+
+### What do we use to send requests?
+
+**`fetch`** — built into React Native. One function handles every method and body type:
+
+```ts
+const response = await fetch(url, {
+  method: 'POST', // the method chip
+  headers: { Authorization: 'Bearer abc' }, // the Headers tab
+  body: '{"name":"Pocket API"}', // the Body tab
+  signal: controller.signal, // lets us cancel / time out
+});
+```
+
+| Thing                            | Tool                                                                     | Phase |
+| -------------------------------- | ------------------------------------------------------------------------ | ----- |
+| REST (GET/POST/PUT/PATCH/DELETE) | `fetch`                                                                  | 2     |
+| GraphQL                          | `fetch` (a POST with `{ query, variables }` JSON)                        | 8     |
+| WebSocket (live two-way)         | built-in `WebSocket`                                                     | 8     |
+| axios / curl                     | **not used to send** — the app only _generates_ snippets in those styles | 7     |
+
+Why not axios? `fetch` is built in (no dependency, works in Expo Go) and teaches real HTTP. Axios hides details.
+
+> **Expo SDK 58 detail:** on Android/iOS, the global `fetch` is actually **`expo/fetch`** — Expo's standards-compliant version (it also supports streaming). You write normal `fetch` code; Expo swaps the engine. Opt out with the env var `EXPO_PUBLIC_USE_RN_FETCH=1`. Expo also installs standard `URL`, `URLSearchParams`, `TextEncoder`/`TextDecoder`.
+
+### Data formats (body formats)
+
+The **body format** is the _shape_ of the data. The **`Content-Type` header** is the _label_ telling the other side which shape it is. Wrong label → many servers reject the request.
+
+| Format              | Example                          | Content-Type                        | In app?                      |
+| ------------------- | -------------------------------- | ----------------------------------- | ---------------------------- |
+| JSON                | `{"name":"Agam"}`                | `application/json`                  | ✅ Body → JSON               |
+| Plain text          | `hello`                          | `text/plain`                        | ✅ Body → Text               |
+| Form URL-encoded    | `name=Agam&age=20`               | `application/x-www-form-urlencoded` | ✅ Body → Form               |
+| Multipart form-data | fields + **files**               | `multipart/form-data`               | 🔜 Phase 7 (uploads)         |
+| XML                 | `<user><name>Agam</name></user>` | `application/xml`                   | ✅ type in Text + set header |
+| GraphQL             | `{"query":"{ users { name } }"}` | `application/json`                  | 🔜 Phase 8                   |
+| Binary              | raw bytes                        | `application/octet-stream`          | ⭐ optional                  |
+| Protobuf (gRPC)     | binary from a `.proto`           | `application/grpc(-web)`            | ⭐ stretch goal              |
+
+Responses also have a `Content-Type`. We use it to decide how to show the body (pretty JSON, raw text, or "binary").
+
+### gRPC (short)
+
+- Google's RPC system: **Protobuf** binary data, a required **`.proto` contract**, **HTTP/2 only**, status sent in **trailers** (headers after the body). Calls feel like functions: `UserService.GetUser({ id: 1 })`.
+- Mostly for **server-to-server** (microservices).
+- Plain `fetch` (browser or React Native) **can't** do real gRPC — it can't read trailers. Workarounds: **gRPC-Web** (needs server support or a proxy like Envoy), **Connect** (`@connectrpc/connect`, works over fetch), or a **native module** (needs a dev build).
+- For us: ⭐ possible stretch goal after Phase 8.
+
+### SOAP (short)
+
+- An **older, strict API style** (2000s), still used by banks, payments, airlines, government.
+- **Always XML**, **always POST**, wrapped in an `<soap:Envelope>`, with a **WSDL** file describing every operation. Headers: `Content-Type: text/xml` + `SOAPAction`.
+- **Our app needs nothing special:** pick POST, add the headers, paste the envelope in Body → Text. Just know what it is for interviews.
+
+|             | REST                 | SOAP              | GraphQL                 | gRPC                |
+| ----------- | -------------------- | ----------------- | ----------------------- | ------------------- |
+| Format      | JSON (usually)       | XML               | JSON                    | Protobuf (binary)   |
+| Methods     | GET/POST/…           | POST only         | POST (usually)          | function calls      |
+| Contract    | optional (OpenAPI)   | required (WSDL)   | schema                  | required (`.proto`) |
+| Typical use | public & mobile APIs | enterprise/legacy | flexible client queries | microservices       |
+
+---
+
+## 2.1 The request engine: `fetch`, `buildUrl`, timeout & cancel
+
+### What we built
+
+```
+src/
+├── features/http/
+│   ├── types.ts             ← RequestConfig, HttpResponse, RequestError
+│   ├── buildUrl.ts          ← URL + enabled params → final URL
+│   ├── buildRequestInit.ts  ← headers + body (+ auto Content-Type, JSON check)
+│   ├── sendRequest.ts       ← the engine: fetch + timeout + cancel + measure
+│   └── useSendRequest.ts    ← custom hook: { send, cancel, loading, response, error }
+├── components/response/
+│   └── ResponseView.tsx     ← spinner / error card / status + time + size + body
+└── utils/format.ts          ← formatBytes (2.0 KB), formatDuration (246 ms)
+```
+
+On the Request screen: **Send** now sends; while loading it becomes **Cancel**; the response appears below.
+
+Why a `features/http/` folder? Everything about "doing HTTP" lives together, and **none of it imports React Native UI** — so it's easy to unit test (Phase 2 tests) and reuse.
+
+### The journey of one request
+
+```
+Tap Send
+  → handleSend() collects the screen state into a RequestConfig
+  → useSendRequest.send(config)        sets loading = true
+      → sendRequest(config)
+          1. buildUrl()          "api.com/users" + [page=2] → "https://api.com/users?page=2"
+          2. buildRequestInit()  headers + body, adds Content-Type, checks JSON
+          3. fetch(url, {...})   ← the only line that touches the network
+          4. read body bytes → size, text
+          5. return HttpResponse   (or throw a RequestError)
+  → hook stores response or error, loading = false
+  → ResponseView re-renders with the result
+```
+
+### Idea 1 — HTTP in 60 seconds
+
+A **request** = method + URL + headers + (optional) body. A **response** = status code + headers + body.
+
+| Status     | Meaning                             | Examples                                                                               |
+| ---------- | ----------------------------------- | -------------------------------------------------------------------------------------- |
+| **2xx** ✅ | success                             | 200 OK, 201 Created, 204 No Content                                                    |
+| **3xx** ↪️ | redirect (fetch follows it for you) | 301, 302, 304 Not Modified                                                             |
+| **4xx** ⚠️ | **you** made a mistake              | 400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found, 429 Too Many Requests |
+| **5xx** 🔥 | **the server** broke                | 500 Internal Server Error, 502 Bad Gateway, 503 Unavailable                            |
+
+Our badge colors: 2xx green, 3xx blue, 4xx orange, 5xx red.
+
+Methods: **GET** read · **POST** create · **PUT** replace · **PATCH** change part · **DELETE** remove · **HEAD** like GET but headers only · **OPTIONS** "what's allowed here?".
+
+### Idea 2 — `async` / `await` and Promises
+
+A **Promise** is an "I'll give you the answer later" ticket. Network calls take time, so `fetch` returns a Promise.
+
+```ts
+async function load() {
+  const response = await fetch(url); // pause here until the server answers (app stays responsive)
+  const text = await response.text(); // reading the body is ALSO async
+}
+```
+
+- `async` marks a function that can `await`. It always returns a Promise.
+- `await` waits for a Promise. If it **rejects**, `await` **throws** → catch it with `try/catch`.
+- `try { } catch { } finally { }` — `finally` runs **no matter what** (we use it to clear the timer).
+
+### Idea 3 — ⭐ `fetch` does NOT throw on 404 or 500
+
+The #1 fetch gotcha (common interview question).
+
+| Situation                        | What fetch does                                  |
+| -------------------------------- | ------------------------------------------------ |
+| Server answers 200               | resolves ✅                                      |
+| Server answers **404 / 500**     | **still resolves** ✅ — `response.ok` is `false` |
+| No internet, bad domain, aborted | **rejects** ❌ (throws)                          |
+
+Why? From fetch's point of view, a 404 is a **successful conversation** — the server answered. It only fails when there's **no answer at all**. So you must check `response.ok` (true for 200–299) or `response.status` yourself.
+
+For an API client, this is perfect: we **show every status** as a normal response. Only "no response" cases become errors.
+
+### Idea 4 — Two kinds of failure → `RequestError`
+
+```ts
+type RequestErrorKind = 'invalid-url' | 'invalid-json' | 'timeout' | 'cancelled' | 'network';
+```
+
+| Kind           | When                                    | Before or after sending?                                |
+| -------------- | --------------------------------------- | ------------------------------------------------------- |
+| `invalid-url`  | URL empty / not parseable / not http(s) | before                                                  |
+| `invalid-json` | Body → JSON has a typo                  | before (blueprint: "validation error _before_ sending") |
+| `timeout`      | no answer in 30 s                       | after                                                   |
+| `cancelled`    | user tapped Cancel                      | after                                                   |
+| `network`      | no internet, DNS fail, SSL problem      | after                                                   |
+
+A custom error class (`class RequestError extends Error`) adds a `kind`, so the UI can show a nice title for each (`ERROR_TITLES[error.kind]`).
+
+### Idea 5 — `buildUrl` with `URL` and `URLSearchParams`
+
+```ts
+const url = new URL('https://api.com/search');
+url.searchParams.append('q', 'a b&c');
+url.toString(); // "https://api.com/search?q=a+b%26c"
+```
+
+- **Never glue query strings by hand** (`url + '?q=' + text`). Special characters (`&`, `=`, space, `#`) would break the URL. `searchParams` **encodes** them for you.
+- We add `https://` if the user typed just `api.com` (like a browser).
+- Only **enabled rows with a key** are added (`activeRows()` — now shared by the screen's "Params (2)" counter too).
+- `new URL('nonsense')` throws → we turn it into a friendly `invalid-url` error.
+
+### Idea 6 — Headers & automatic `Content-Type`
+
+```ts
+if (body !== undefined && !userSetContentType) {
+  headers['Content-Type'] = {
+    json: 'application/json',
+    raw: 'text/plain',
+    'form-urlencoded': 'application/x-www-form-urlencoded',
+  }[bodyType];
+}
+```
+
+- Header names are **case-insensitive** (`content-type` = `Content-Type`), so we compare lowercase.
+- The user's own header **wins** — e.g. for XML they set `Content-Type: application/xml` with the Text body.
+
+### Idea 7 — Building the body
+
+| Body type | What we send                                                   |
+| --------- | -------------------------------------------------------------- |
+| None      | nothing                                                        |
+| JSON      | the text as typed, after `JSON.parse` checks it's valid        |
+| Text      | the text as typed                                              |
+| Form      | `URLSearchParams` from the rows → `name=Pocket+API&city=Delhi` |
+
+**GET and HEAD never send a body** — `fetch` throws `"Body not allowed for GET or HEAD"`. We silently leave it out. (Switch the method to POST to send it.)
+
+### Idea 8 — Timeout & cancel with `AbortController`
+
+```ts
+const controller = new AbortController();
+fetch(url, { signal: controller.signal }); // fetch listens to the signal
+controller.abort(); // → fetch stops and rejects
+```
+
+Think of it as a **remote control with one button: stop**. `controller` is the remote, `signal` is the receiver you plug into fetch.
+
+We use **one** controller for two reasons to stop:
+
+```ts
+const timer = setTimeout(() => {
+  timedOut = true;
+  controller.abort();
+}, 30_000); // timeout
+signal?.addEventListener('abort', () => controller.abort()); // Cancel button
+```
+
+After the abort, `catch` checks **why**: `timedOut` → "timeout"; else `controller.signal.aborted` → "cancelled"; else → "network". (We check our own flags instead of `error.name === 'AbortError'`, because different fetch implementations name abort errors differently.)
+
+`finally` always runs `clearTimeout(timer)` — otherwise a finished request's timer would still fire later.
+
+### Idea 9 — Measuring time and size
+
+```ts
+const start = performance.now(); // high-precision clock in ms
+// ... fetch + read body ...
+const durationMs = performance.now() - start;
+const buffer = await response.arrayBuffer(); // raw bytes
+buffer.byteLength; // exact size in bytes
+new TextDecoder().decode(buffer); // bytes → text (UTF-8)
+```
+
+- `performance.now()` is better than `Date.now()` for measuring: more precise and never jumps if the phone's clock changes.
+- We read **bytes** first so the size is exact (a string's `.length` counts characters, not bytes — "é" is 1 character but 2 bytes).
+- Binary types (images, PDFs) aren't decoded — we just show "Binary response, 12.3 KB". (`isTextContentType()` decides.)
+- Response headers: `response.headers.forEach((value, name) => ...)` → a plain object.
+
+### Idea 10 — A custom hook: `useSendRequest()`
+
+A **custom hook** is just a function whose name starts with `use` and that calls other hooks. It moves logic **out of the screen**:
+
+```tsx
+const { send, cancel, loading, response, error } = useSendRequest();
+```
+
+The screen doesn't care about controllers or try/catch — it just calls `send()` and shows the state.
+
+Inside:
+
+- `useState` × 3 → `loading`, `response`, `error` (changing them redraws the screen).
+- **`useRef`** → holds the current `AbortController`. A ref is a **box that survives re-renders but doesn't cause one** when you change it. Perfect for "behind the scenes" values like controllers and timers.
+- **`useEffect` cleanup** → `return () => controllerRef.current?.abort()` runs when the screen **unmounts**, so a request never keeps running for a screen that's gone.
+- **Race protection:** tapping Send twice aborts the first request; `if (controllerRef.current === controller)` makes sure only the **latest** request updates the state. An old, slow response can't overwrite a newer one.
+
+| Hook        | Use for                                                              | Changing it re-renders? |
+| ----------- | -------------------------------------------------------------------- | ----------------------- |
+| `useState`  | values shown on screen                                               | ✅ yes                  |
+| `useRef`    | values kept behind the scenes (controllers, timers, previous values) | ❌ no                   |
+| `useEffect` | syncing with the outside world + cleanup                             | —                       |
+
+### Idea 11 — `ResponseView`: 4 states of async UI
+
+Every async screen has the same 4 states — design all of them:
+
+1. **Idle** → "Send a request to see the response."
+2. **Loading** → `ActivityIndicator` spinner + Send becomes **Cancel**
+3. **Error** → red card with title + message (`accessibilityRole="alert"` so screen readers announce it)
+4. **Success** → status badge, time, size, body (JSON pretty-printed with `JSON.stringify(data, null, 2)`, `selectable` so you can copy)
+
+Huge bodies are cut at 50,000 characters — a giant `<Text>` would freeze the UI. (A virtualized viewer can come later.)
+
+### Verification
+
+Tested the engine against real servers (in Node, which has the same `fetch`/`URL`/`AbortController`):
+
+```
+GET 200 · PUT 200 · PATCH 200 · DELETE 200   (jsonplaceholder.typicode.com/posts/1)
+POST /posts/1 → 404, ok=false   (correct! POST goes to /posts) → shown as a response, not an error
+Form → httpbin.org/post received {"name": "Pocket API"}
+bad JSON → invalid-json · bad URL → invalid-url · 1 s timeout → timeout · bad domain → network · abort → cancelled
+```
+
+Plus `tsc`, `expo lint`, Prettier and an Android bundle all pass.
+
+### 🎤 Interview-ready
+
+- **"Does fetch throw on a 404?"** — "No. fetch only rejects on network failure or abort. HTTP errors resolve normally with `response.ok === false`, so you check `ok` or `status` yourself."
+- **"How do you cancel or time out a fetch?"** — "Pass an AbortController's signal to fetch and call `abort()`. For a timeout, call abort from a setTimeout, and clear the timer in `finally`."
+- **"useRef vs useState?"** — "useState triggers a re-render and is for values you display. useRef persists across renders without re-rendering — for things like an AbortController, timers or DOM/component refs."
+- **"How do you avoid race conditions with multiple requests?"** — "Abort the previous request and only apply results if they belong to the latest request — I compare the controller stored in a ref."
+- **"Why use URLSearchParams?"** — "It handles percent-encoding of special characters, so query strings can't break."
+
+### Self-check
+
+<details>
+<summary><b>1. A server returns 500. Does our code go into <code>catch</code>?</b></summary>
+
+No. fetch resolves, we return an `HttpResponse` with `status: 500, ok: false`, and the UI shows a red 500 badge. `catch` is only for no-response cases.
+
+</details>
+
+<details>
+<summary><b>2. Why is the controller stored in <code>useRef</code> and not <code>useState</code>?</b></summary>
+
+It's never displayed, and changing it shouldn't redraw the screen. A ref keeps it between renders so `cancel()` can reach the same controller that `send()` created.
+
+</details>
+
+<details>
+<summary><b>3. What does <code>url.searchParams.append('q', 'a&b')</code> produce?</b></summary>
+
+`?q=a%26b` — the `&` is encoded so it isn't read as a separator between two params.
+
+</details>
+
+<details>
+<summary><b>4. You set Body → JSON with text, but the method is GET. What's sent?</b></summary>
+
+No body — fetch doesn't allow a body on GET/HEAD, so `buildRequestInit` leaves it out (and doesn't add Content-Type).
+
+</details>
+
+<details>
+<summary><b>5. Why do we need <code>finally { clearTimeout(timer) }</code>?</b></summary>
+
+Without it, the 30-second timer keeps running after a fast request finishes and would later call `abort()` for nothing. `finally` runs on success and on failure.
+
+</details>
+
+---
+
+## 2.2 Response panel + params ↔ URL sync
+
+### What we built
+
+```
+src/features/http/
+  activeRows.ts     ← moved here (shared by buildUrl, buildRequestInit, urlParams, screen)
+  urlParams.ts      ← splitUrl, parseQuery, paramsFromUrl, urlWithParams
+src/components/response/ResponseView.tsx
+                    ← now: status · time · size · Copy, final URL, Body | Headers (n) tabs
+```
+
+- Type `?page=2&q=hi` in the URL → **Params tab fills itself**. Edit/tick/delete a row → **URL updates itself**. (Postman does this.)
+- Response has **Body** and **Headers** tabs, and a **Copy** button (copies whatever tab is open → shows "Copied ✓" for 1.5 s).
+- Body tab on GET/HEAD shows an orange warning that the body won't be sent.
+- New package: **`expo-clipboard`** (installed with `npx expo install` → SDK-matched version; included in Expo Go).
+
+### Idea 1 — Two-way sync: "one change, update the other"
+
+Two pieces of state describe the same thing (the URL's query and the Params rows). Rule: **every edit goes through a handler that updates both**.
+
+```tsx
+function handleUrlChange(text: string) {
+  setUrl(text);
+  setParams(paramsFromUrl(text, params)); // URL → rows
+}
+
+function handleParamsChange(rows: KeyValue[]) {
+  setParams(rows);
+  setUrl(urlWithParams(url, rows)); // rows → URL
+}
+```
+
+No `useEffect` needed! A common beginner mistake is `useEffect(() => setParams(...), [url])` + `useEffect(() => setUrl(...), [params])` → the two effects trigger each other in a **loop**, and the screen renders extra times. **Update related state together, inside the event handler.**
+
+> React rule of thumb: _"If you can calculate it during render or update it in the event handler, you don't need an effect."_ Effects are for syncing with things **outside** React (network, timers, subscriptions).
+
+### Idea 2 — The pieces of a URL
+
+```
+https://api.com/users?page=2&q=hi#top
+└──── base ─────────┘└── query ──┘└hash┘
+```
+
+`splitUrl()` cuts it with plain string methods (`indexOf`, `slice`) — the URL bar can contain half-typed text that `new URL()` would reject, so we can't rely on it while the user types.
+
+- **Query** = `key=value` pairs joined by `&`.
+- **Hash** (`#top`) = for the browser only. **It's never sent to the server**, so `buildUrl` drops it.
+
+### Idea 3 — Encoding: readable in the app, safe on the network
+
+| Where                       | Example value `x y&z`                                                   |
+| --------------------------- | ----------------------------------------------------------------------- |
+| Params row                  | `x y&z` (readable)                                                      |
+| URL bar                     | `q=x y%26z` — only the 5 "dangerous" characters `% & = # +` are escaped |
+| Sent to server (`buildUrl`) | `q=x+y%26z` — fully encoded by `URLSearchParams`                        |
+
+Why escape `&` in the URL bar? Otherwise `q=x y&z` would be read back as **two** params (`q=x y` and `z`). Escaping keeps the round trip exact: rows → URL → rows gives the same rows.
+
+`decodeURIComponent('%')` throws (a lone `%` is invalid). While typing, that happens — so `decodePart` catches it and keeps the text as typed.
+
+### Idea 4 — One source of truth when sending
+
+The query is now in **two** places (URL bar and rows). If `buildUrl` used both, params would be sent **twice**. So `buildUrl` **drops the URL's `?...`** and rebuilds it from the rows. Since they're always in sync, nothing is lost — and unticked rows are correctly left out.
+
+### Idea 5 — Keeping ids stable
+
+When the URL changes, `paramsFromUrl` **reuses the existing row ids by position**:
+
+```ts
+...(enabledRows[index] ?? createKeyValue()), key: pair.key, value: pair.value
+```
+
+Same id → same React `key` → React keeps the **same input** on screen. New ids every keystroke would remount the rows (flicker, lost focus). Unticked rows aren't in the URL, so they're kept and added at the end.
+
+### Idea 6 — A child component with its own state + the `key` reset trick
+
+`ResponseView` now renders `<ResponsePanel key={...} response={response} />`. The panel has its own state (`tab`, `copied`).
+
+**Changing a component's `key` makes React throw it away and create a new one** — so every new response starts on the Body tab with "Copy" (not "Copied ✓"). This is the official way to **reset state when a prop changes** (instead of a `useEffect` that resets it).
+
+### Idea 7 — Copy to clipboard (`expo-clipboard`)
+
+```ts
+import * as Clipboard from 'expo-clipboard';
+await Clipboard.setStringAsync(text); // async: talks to the native clipboard
+```
+
+Feedback pattern: set `copied = true`, start a 1.5 s timer to set it back. The timer lives in a **`useRef`** (behind-the-scenes value), and a `useEffect` cleanup clears it if the panel disappears — no "set state after unmount" leftovers.
+
+### Idea 8 — Rendering an object as a list
+
+```ts
+const headerEntries = Object.entries(response.headers); // [['content-type', 'application/json'], ...]
+headerEntries.map(([name, value]) => <View key={name}>...</View>);
+```
+
+`Object.entries` turns an object into `[key, value]` pairs so you can `.map()` it. Header names are unique, so the name is a fine `key`.
+
+### Verification
+
+Node round-trip tests: `?page=2&q=a%26b&flag` → 3 rows; editing keeps ids; value `x y&z=1+2%` → URL `q=x y%26z%3D1%2B2%25` → back to the same rows → sent as `q=x+y%26z%3D1%2B2%25`; unticked row left out; `#top` kept in the bar but not sent. Plus `tsc`, lint, Prettier, Android bundle ✅.
+
+### 🎤 Interview-ready
+
+- **"How do you keep two pieces of state in sync?"** — "Prefer deriving one from the other. If both must be editable, update both in the same event handler — not with chained useEffects, which cause extra renders or loops."
+- **"How do you reset a component's state when a prop changes?"** — "Give it a `key` based on that prop. A new key remounts the component with fresh state."
+- **"What's the difference between `encodeURIComponent` and `URLSearchParams`?"** — "Both percent-encode, but URLSearchParams uses form encoding (space → `+`) and builds the whole `a=1&b=2` string for you."
+- **"Is the URL hash sent to the server?"** — "No, the fragment stays in the client."
+
+### Self-check
+
+<details>
+<summary><b>1. Why not use two <code>useEffect</code>s to sync URL and params?</b></summary>
+
+Effect A (on url) sets params → effect B (on params) sets url → effect A runs again… extra renders and possible infinite loops. Updating both in the event handler is simpler and runs once.
+
+</details>
+
+<details>
+<summary><b>2. A row has value <code>a&b</code>. What does the URL bar show, and why?</b></summary>
+
+`a%26b`. A raw `&` would split it into two params when the URL is read back.
+
+</details>
+
+<details>
+<summary><b>3. URL bar is <code>api.com/x?a=1</code> and you untick row <code>a</code>. What's sent?</b></summary>
+
+The URL bar becomes `api.com/x` (unticked rows aren't in the URL) and the request goes to `https://api.com/x` — no `a`.
+
+</details>
+
+<details>
+<summary><b>4. How does the response panel go back to the Body tab on each new response?</b></summary>
+
+`ResponsePanel` gets a new `key` for every response, so React creates a fresh instance with fresh state.
+
+</details>
+
+---
+
+## 2.3 Unit tests with Jest
+
+### What we built
+
+```
+src/features/http/
+├── __fixtures__/requests.ts        ← test builders: row(), makeConfig()
+└── __tests__/
+    ├── buildUrl.test.ts            ← 9 tests
+    ├── urlParams.test.ts           ← 12 tests
+    ├── buildRequestInit.test.ts    ← 8 tests
+    └── sendRequest.test.ts         ← 16 tests (fetch is faked)
+```
+
+**45 tests, all passing, in under 1 second.** Run with `npm test` (once) or `npm run test:watch` (re-runs on save).
+
+Setup (from the Expo SDK 58 unit-testing guide):
+
+```bash
+npx expo install jest-expo jest @types/jest -- --dev   # Jest 30 is required for SDK 58
+```
+
+```json
+// package.json
+"scripts": { "test": "jest", "test:watch": "jest --watchAll" },
+"jest": { "preset": "jest-expo" }
+```
+
+```json
+// tsconfig.json → compilerOptions
+"types": ["jest"]   // so TypeScript knows describe/it/expect
+```
+
+> ⚠️ On this PC, `--dev` didn't take effect through `npx expo install` and the packages landed in `dependencies`. Fixed with `npm install -D <same versions>`. **Always check `package.json` after installing.**
+>
+> TypeScript 6 no longer auto-loads every `@types/*` package, which is why `"types": ["jest"]` is needed.
+
+### Idea 1 — Why test? And what to test first
+
+A test is **code that checks your code**. Run it after every change → you instantly know if you broke something.
+
+**Test pyramid:**
+
+```
+        /\        E2E (Maestro)          few, slow, whole app on a device
+       /  \       Component (RNTL)       some, render a component and tap it
+      /____\      Unit (Jest)            many, fast, one function at a time  ← today
+```
+
+We tested **pure logic first** — `buildUrl`, `urlParams`, `buildRequestInit`, `sendRequest`. That's why we kept them in `features/http/` with **no UI code**: a pure function (same input → same output, no screen) is the easiest thing to test.
+
+### Idea 2 — Anatomy of a Jest test
+
+```ts
+describe('buildUrl', () => {
+  // a group
+  it('adds https:// when the scheme is missing', () => {
+    // one test: a sentence
+    expect(buildUrl('api.example.com/users', [])) // actual
+      .toBe('https://api.example.com/users'); // expected
+  });
+});
+```
+
+Pattern: **Arrange → Act → Assert** (set up input → call the function → check the result).
+
+Matchers we used:
+
+| Matcher                                                           | Checks                                                     |
+| ----------------------------------------------------------------- | ---------------------------------------------------------- |
+| `toBe(x)`                                                         | exactly equal (`===`) — strings, numbers                   |
+| `toEqual(obj)`                                                    | same **contents** (deep compare) — objects, arrays         |
+| `toMatchObject(obj)`                                              | contains **at least** these fields                         |
+| `toThrow('msg')` / `toThrow(expect.objectContaining({ kind }))`   | function throws                                            |
+| `rejects.toMatchObject(...)`                                      | Promise rejects with… (`await expect(promise).rejects...`) |
+| `toHaveBeenCalledTimes(1)` / `not.toHaveBeenCalled()`             | a mock was called                                          |
+| `toBeUndefined()`, `toHaveLength(n)`, `toBeGreaterThanOrEqual(n)` | the obvious                                                |
+
+`it.each([...])` runs the same test with a table of inputs (used for `isTextContentType` and GET/HEAD).
+
+### Idea 3 — Mocking `fetch`
+
+We don't want tests to hit the real internet (slow, flaky, needs Wi-Fi). So we **replace `fetch` with a fake**:
+
+```ts
+const fetchMock = jest.fn();
+beforeEach(() => {
+  fetchMock.mockReset(); // clean slate per test
+  globalThis.fetch = fetchMock as unknown as typeof fetch;
+});
+
+fetchMock.mockResolvedValue(fakeResponse(200, '{"id":1}')); // fetch "succeeds"
+fetchMock.mockRejectedValue(new TypeError('Network request failed')); // fetch "fails"
+fetchMock.mock.calls[0]; // what was it called with?
+```
+
+- `jest.fn()` = a fake function that **records its calls** and returns whatever you tell it.
+- `fakeResponse()` builds an object with just what `sendRequest` reads (`status`, `ok`, `headers.get/forEach`, `arrayBuffer`). **Fake only what the code uses.**
+- `beforeEach` / `afterEach` run before/after every test → tests don't leak into each other.
+
+### Idea 4 — Testing timeouts with fake timers
+
+Waiting 30 real seconds in a test? No. **Fake timers** let the test move the clock:
+
+```ts
+jest.useFakeTimers();
+const promise = sendRequest(config, { timeoutMs: 5000 });
+jest.advanceTimersByTime(5000); // "5 seconds pass" instantly
+await expect(promise).rejects.toMatchObject({ kind: 'timeout' });
+```
+
+`hangingFetch` is a fake fetch that **never answers** — it only rejects when its signal is aborted, just like real fetch. That's how we prove the timeout and Cancel paths work.
+
+### Idea 5 — What makes a good test
+
+- **Name = a sentence describing behavior:** "returns a 404 as a normal response, not an error". The test list reads like documentation.
+- **Test behavior, not implementation** — we check _what comes out_, not _which lines ran_.
+- **Cover the edges:** empty input, special characters (`&`, `%`, `é`), disabled rows, GET with a body, lone `%` while typing.
+- **One reason to fail per test** — when it fails, you know exactly what broke.
+- **Builders** (`row()`, `makeConfig()` in `__fixtures__/`) keep tests short: each test only spells out what matters to it.
+
+> Gotcha: jest-expo treats **every file inside `__tests__/`** as a test file, so the helpers had to move to `__fixtures__/`.
+
+### Idea 6 — Prove the tests can fail
+
+A test that can never fail is useless. We **broke the code on purpose** (let GET send a body) → **2 tests failed** → restored → 45 pass. This is a mini version of _mutation testing_.
+
+### 🎤 Interview-ready
+
+- **"How do you test code that calls an API?"** — "Keep the HTTP logic in pure functions and mock fetch with `jest.fn()`, returning fake responses or rejections. Then I test success, HTTP errors, network failures, timeouts (with fake timers) and cancellation."
+- **"Unit vs integration vs E2E?"** — "Unit tests one function in isolation and is fast; integration tests pieces together; E2E drives the real app like a user (Maestro/Detox/Playwright). Many unit, fewer E2E."
+- **"`toBe` vs `toEqual`?"** — "`toBe` is strict identity, `toEqual` compares contents recursively — use it for objects and arrays."
+- **"How do you test a timeout without waiting?"** — "Jest fake timers: `useFakeTimers()` then `advanceTimersByTime()`."
+
+### Self-check
+
+<details>
+<summary><b>1. Why mock fetch instead of calling jsonplaceholder in tests?</b></summary>
+
+Real network calls are slow, flaky (Wi-Fi, server down) and can't easily produce errors like timeouts. Mocks are fast, always give the same result, and can simulate any case.
+
+</details>
+
+<details>
+<summary><b>2. What does <code>fetchMock.mockReset()</code> in <code>beforeEach</code> prevent?</b></summary>
+
+One test's fake responses and recorded calls leaking into the next test. Each test starts clean.
+
+</details>
+
+<details>
+<summary><b>3. <code>expect({ a: 1 }).toBe({ a: 1 })</code> — pass or fail?</b></summary>
+
+Fail. They're two different objects (`===` is false). Use `toEqual`.
+
+</details>
+
+<details>
+<summary><b>4. Which test proves we validate JSON <i>before</i> sending?</b></summary>
+
+"does not call fetch when the input is invalid" — it expects an `invalid-json` rejection **and** `expect(fetchMock).not.toHaveBeenCalled()`.
+
+</details>
+
+---
+
+## ✅ Phase 2 status
+
+| Done when (blueprint)                                       | Status                       |
+| ----------------------------------------------------------- | ---------------------------- |
+| GET, POST, PUT, PATCH, DELETE work against jsonplaceholder  | ✅ tested on phone + in Node |
+| Cancel button actually aborts                               | ✅                           |
+| Timeout shows a friendly error                              | ✅ (unit test; 30 s default) |
+| Invalid JSON body shows a validation error _before_ sending | ✅                           |
+| Unit tests for `buildUrl` and `sendRequest` (mock `fetch`)  | ✅ 45 tests                  |
+
+Not yet: a **timeout setting** in Settings (fixed 30 s for now) and image previews — both later.
+
+---
+
+# Phase 3 — State Management
+
+Goal: the request you're editing lives in **global state**, so any screen can read it or replace it (History and Collections need this in Phase 4).
+
+## 3.1 Zustand: a global request store
+
+### What we built
+
+```
+src/store/
+├── requestStore.ts      ← the open request + actions (setUrl, setParams, loadRequest, reset…)
+├── settingsStore.ts     ← timeoutMs (10 / 30 / 60 s), chosen on the Settings tab
+└── __tests__/requestStore.test.ts   ← 6 tests (51 total now)
+src/components/request/
+├── RequestBar.tsx       ← method chips + URL + Send/Cancel
+└── RequestEditor.tsx    ← Params | Headers | Body | Auth (ParamsPanel, HeadersPanel, BodyPanel)
+src/app/(tabs)/index.tsx ← now tiny: puts the pieces together and sends
+src/app/(tabs)/settings.tsx ← Request timeout chips
+```
+
+New package: **`zustand`** (v5, pure JavaScript, so it works in Expo Go).
+
+### Idea 1 — Local vs global state
+
+| Local state (`useState`)                                   | Global state (store)                                 |
+| ---------------------------------------------------------- | ---------------------------------------------------- |
+| Lives **inside one component**                             | Lives **outside** all components                     |
+| Gone when the component unmounts                           | Survives while the app runs                          |
+| Only that component (and children via props) can use it    | **Any** component, on any screen, can read/change it |
+| Example: which editor tab is open, "Copied ✓", input focus | Example: the open request, settings, logged-in user  |
+
+**Rule:** start local. Move to global **only when you feel the pain**: two distant screens need the same data, or you'd pass props through many layers ("prop drilling").
+
+Our pain: **History** (another tab) must be able to say "load this request into the Request tab". With `useState` inside the Request screen, other screens can't reach it.
+
+What stayed local: the editor tab (`useState` in `RequestEditor`), the response and loading (`useSendRequest` in the screen), "Copied ✓" in the response panel.
+
+### Idea 2 — A Zustand store in 10 lines
+
+```ts
+import { create } from 'zustand';
+
+type CounterState = { count: number; increment: () => void };
+
+export const useCounterStore = create<CounterState>()((set) => ({
+  count: 0, // data
+  increment: () => set((state) => ({ count: state.count + 1 })), // action
+}));
+```
+
+- `create` returns a **hook** (`useCounterStore`).
+- `set({ ... })` **merges** the new values into the state (like a shallow `setState`).
+- `set((state) => ({ ... }))` when the new value depends on the old one.
+- Data and the functions that change it live **together** in the store.
+
+Our `requestStore` = all fields of a `RequestConfig` + actions. The **params ↔ URL sync moved into the store**:
+
+```ts
+setUrl: (url) => set((state) => ({ url, params: paramsFromUrl(url, state.params) })),
+setParams: (params) => set((state) => ({ params, url: urlWithParams(state.url, params) })),
+```
+
+Now _any_ screen that changes the URL gets the sync for free.
+
+### Idea 3 — Selectors: only re-render for what you use
+
+```ts
+const url = useRequestStore((state) => state.url); // ✅ re-renders only when url changes
+const everything = useRequestStore(); // ❌ re-renders on ANY change in the store
+```
+
+A **selector** is a small function that picks a piece of the state. Zustand compares the selector's result with the previous one (`Object.is`). **Same result → no re-render.**
+
+That's why we split the screen into components that each select only what they show:
+
+| Component       | Selects                            | Re-renders when…                    |
+| --------------- | ---------------------------------- | ----------------------------------- |
+| `RequestBar`    | method, url                        | you change the method or URL        |
+| `RequestEditor` | **counts** of params/headers       | the _number_ of active rows changes |
+| `ParamsPanel`   | params                             | params change                       |
+| `HeadersPanel`  | headers                            | headers change                      |
+| `BodyPanel`     | method, bodyType, body, formFields | body stuff changes                  |
+| `RequestScreen` | nothing from the store             | never because of typing             |
+
+Selectors can **compute**: `useRequestStore((s) => activeRows(s.params).length)` returns a number → typing a header _value_ doesn't change the count → no re-render.
+
+⚠️ **Gotcha:** a selector that builds a **new object/array every time** — `useRequestStore((s) => ({ url: s.url, method: s.method }))` — returns a different object on every check, so Zustand v5 thinks it changed **every time** (and can loop). Either select fields one by one (what we did), or wrap with `useShallow` from `zustand/react/shallow`.
+
+### Idea 4 — `getState()`: read without subscribing
+
+```ts
+function handleSend() {
+  send(getRequestSnapshot(), { timeoutMs: useSettingsStore.getState().timeoutMs });
+}
+```
+
+Inside an **event handler** you just need the current value **once**, at the moment of the tap. `useStore.getState()` reads it **without subscribing** → the Request screen never re-renders while you type. Rule:
+
+- Value shown on screen → **selector hook** (`useStore((s) => s.x)`)
+- Value needed only inside a function (send, save) → **`getState()`**
+
+`getRequestSnapshot()` copies just the data fields — no action functions — so it's safe to send or save to the database later.
+
+### Idea 5 — Stores are easy to test
+
+A Zustand store is plain JavaScript. Tests call actions and read results — no rendering:
+
+```ts
+useRequestStore.getState().setUrl('api.com/x?a=1&a=2');
+expect(useRequestStore.getState().params.map((r) => [r.key, r.value])).toEqual([
+  ['a', '1'],
+  ['a', '2'],
+]);
+```
+
+`beforeEach(() => store().reset())` — the store is global, so each test resets it (otherwise one test's state leaks into the next).
+
+### Idea 6 — Component splitting
+
+`index.tsx` went from ~170 lines to ~50. Each piece has **one job**: `RequestBar` (what & where), `RequestEditor` (details), `ResponseView` (result). Smaller components = easier to read, test, and re-render less.
+
+### Idea 7 — What about React Hook Form + Zod? (blueprint item — skipped on purpose)
+
+The blueprint suggests refactoring the editor to **React Hook Form + Zod**. We skipped it:
+
+- RHF shines for **submit-style forms** (sign-up, checkout) with field validation and error messages.
+- Our editor is a **live document** that other screens load and replace, and validation already happens at send time (`buildUrl`, JSON check) with friendly errors.
+- Adding RHF would mean two sources of truth (form state + store).
+
+**Know it for interviews:** RHF keeps inputs _uncontrolled_ (fewer re-renders) and Zod describes data shapes and validates them (`z.object({ url: z.string().url() })`). We may use Zod later to validate **imported** data (cURL/Postman import).
+
+### Idea 8 — Seeing re-renders yourself (React DevTools)
+
+1. `npx expo start`, open the app, press **`j`** in the terminal → React DevTools opens.
+2. Settings (gear) → **"Highlight updates when components render."**
+3. Type in the URL → only `RequestBar` (and params) flash, not the whole screen.
+
+Also: this project has the **React Compiler** enabled — it auto-memoizes components, so a parent re-render doesn't re-render children whose props didn't change. Selectors + compiler together keep typing smooth.
+
+### 🎤 Interview-ready
+
+- **"When do you use global state?"** — "When several distant components or screens need the same data, or to avoid prop drilling. UI-only state like an open tab stays local."
+- **"Why Zustand over Redux or Context?"** — "Tiny API, no providers or boilerplate, and selector-based subscriptions so components re-render only for the data they use. Context re-renders every consumer when its value changes. Redux Toolkit is great for big teams but heavier."
+- **"How do you prevent unnecessary re-renders with Zustand?"** — "Select the smallest piece of state, return primitives or use `useShallow` for objects, and use `getState()` inside event handlers."
+- **"Context vs Zustand?"** — "Context is for rarely-changing values like theme or locale (and dependency injection). For frequently changing app state, a store with selectors scales better."
+
+### Self-check
+
+<details>
+<summary><b>1. Should "which editor tab is open" be in the global store? Why?</b></summary>
+
+No. Only `RequestEditor` uses it, and it's pure UI. Keep it local with `useState`.
+
+</details>
+
+<details>
+<summary><b>2. Why does <code>handleSend</code> use <code>getState()</code> instead of a selector?</b></summary>
+
+It only needs the values once, at the moment of the tap. A selector would subscribe the screen and re-render it on every keystroke for nothing.
+
+</details>
+
+<details>
+<summary><b>3. What's wrong with <code>useRequestStore((s) => ({ url: s.url }))</code>?</b></summary>
+
+It returns a new object every time, so Zustand thinks the value always changed → re-renders (or loops). Select `s.url` directly, or use `useShallow`.
+
+</details>
+
+<details>
+<summary><b>4. You type a header value. Which components re-render?</b></summary>
+
+`HeadersPanel` (its rows changed). Not `RequestBar`, not `RequestScreen`. `RequestEditor` only if the active header _count_ changed.
+
+</details>
+
+---
+
+# Phase 4 — Persistence: History & Collections
+
+Goal: data **survives closing the app**. Until now, everything lived in memory (RAM) and vanished on restart.
+
+## 4.1 SQLite + auto-saved history
+
+### What we built
+
+```
+src/db/migrations.ts                 ← table definitions + migrateDb() (runs on app start)
+src/app/_layout.tsx                  ← <SQLiteProvider> opens the database for the whole app
+src/features/history/historyRepo.ts  ← all history SQL: addHistory, listHistory, deleteHistory, clearHistory
+src/app/(tabs)/history.tsx           ← History screen (FlashList, tap to open, long-press to delete, Clear all)
+src/components/history/HistoryItem.tsx
+src/features/http/statusColor.ts     ← shared by the response panel and History
+src/store/settingsStore.ts           ← now persisted (timeout survives restart)
+src/utils/format.ts                  ← + formatTimeAgo ("5 min ago")
+tests: historyRepo.test.ts, format.test.ts → 69 tests total
+```
+
+New packages: **`expo-sqlite`** (database, in Expo Go) and **`@shopify/flash-list`** (fast lists). `npx expo install expo-sqlite` also added `"expo-sqlite"` to the `plugins` list in `app.json` automatically.
+
+### Idea 1 — Where can a mobile app store data?
+
+| Storage                                              | What it is                        | Good for                                   | Not for                            |
+| ---------------------------------------------------- | --------------------------------- | ------------------------------------------ | ---------------------------------- |
+| **Memory** (`useState`, Zustand)                     | RAM                               | the current screen state                   | anything that must survive restart |
+| **Key-value** (`expo-sqlite/kv-store`, AsyncStorage) | a dictionary of strings           | small settings (`timeout`, `theme`)        | lists you search/sort/filter       |
+| **SQLite** (`expo-sqlite`)                           | a real database file on the phone | **lists of records**: history, collections | secrets                            |
+| **SecureStore** (`expo-secure-store`)                | encrypted Keychain/Keystore       | tokens, passwords (Phase 5)                | big data                           |
+
+SQLite and kv-store are **not encrypted** — anyone with the phone's files could read them. Secrets go in SecureStore (Phase 5).
+
+### Idea 2 — SQL basics (the 5 statements you need)
+
+A **table** is like a spreadsheet: **columns** (fields with types) and **rows** (records).
+
+```sql
+CREATE TABLE history (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,  -- unique number, SQLite fills it in
+  method     TEXT    NOT NULL,                   -- NOT NULL = required
+  status     INTEGER,                            -- may be NULL (no response)
+  created_at INTEGER NOT NULL
+);
+
+INSERT INTO history (method, status, created_at) VALUES (?, ?, ?);   -- add a row
+SELECT * FROM history ORDER BY created_at DESC LIMIT 500;            -- read rows
+UPDATE history SET status = ? WHERE id = ?;                          -- change rows
+DELETE FROM history WHERE id = ?;                                    -- remove rows
+```
+
+- **PRIMARY KEY** = the unique id of each row.
+- **NULL** = "no value" (different from `0` or `''`).
+- **ORDER BY … DESC** = newest first. **LIMIT** = at most N rows.
+- SQLite types are simple: `INTEGER`, `REAL` (decimals), `TEXT`, `BLOB` (bytes). No boolean (use 0/1), no JSON type (store JSON as TEXT).
+
+### Idea 3 — ⭐ Never build SQL with string glue (SQL injection)
+
+```ts
+// ❌ DANGER: a URL like  x'); DROP TABLE history; --  becomes part of the SQL
+db.execAsync(`INSERT INTO history (url) VALUES ('${url}')`);
+
+// ✅ SAFE: "?" placeholders — SQLite treats the values as data, never as SQL
+db.runAsync('INSERT INTO history (url) VALUES (?)', url);
+```
+
+**Bound parameters** (`?`) are the #1 database security rule (classic interview question). Our test proves a URL with a quote (`it's`) is stored correctly.
+
+### Idea 4 — Migrations: how a database schema changes over time
+
+Your app ships v1 with a `history` table. In v2 you add `collections`. Phones that already have v1 data must **upgrade without losing it**.
+
+```ts
+export const MIGRATIONS = [
+  `CREATE TABLE history (...)`, // version 1
+  // `CREATE TABLE collections (...)` // version 2 (coming in 4.2)
+];
+```
+
+`migrateDb` on every app start:
+
+1. Read `PRAGMA user_version` — a number SQLite keeps inside the file ("which migrations already ran"). New database = 0.
+2. Run only the **missing** migrations, in order.
+3. Set `user_version` to the latest.
+4. All in **one transaction** → if anything fails, nothing is half-applied.
+
+**Golden rule:** never edit a migration that already shipped (phones already ran it). Always **add** a new one.
+
+Also on start: `PRAGMA journal_mode = WAL` (faster, safer writes) and `PRAGMA foreign_keys = ON` (we'll need it for collections).
+
+### Idea 5 — Transactions: all or nothing
+
+```ts
+await db.withTransactionAsync(async () => {
+  await db.runAsync('INSERT ...');
+  await db.runAsync('DELETE ... old rows');
+});
+```
+
+Either **both** happen, or (if one throws) **neither** does — SQLite rolls back. Like a bank transfer: money leaves one account _and_ arrives in the other, or nothing moves.
+
+### Idea 6 — Indexes: the book's index
+
+```sql
+CREATE INDEX idx_history_created_at ON history (created_at DESC);
+```
+
+Without an index, `ORDER BY created_at` reads **every row** and sorts. With it, SQLite jumps straight to the newest rows — like using a book's index instead of reading every page. We checked with `EXPLAIN QUERY PLAN` → `SCAN history USING INDEX idx_history_created_at` ✅.
+
+Trade-off: indexes make **reads** faster but **writes** a bit slower and use space. Index the columns you **sort or filter** by.
+
+### Idea 7 — Don't grow forever: trimming
+
+After every insert:
+
+```sql
+DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY created_at DESC LIMIT 500);
+```
+
+Keeps the newest 500 → the database (and the History list) can't grow without limit. Tested: 520 inserts → 500 rows, oldest ones removed.
+
+We also **don't store response bodies** in history (they can be megabytes). We store the request + small facts (status, time, size). Rule: **be careful what you store; truncate or skip large data**.
+
+### Idea 8 — The repository pattern
+
+`historyRepo.ts` is the **only** file with history SQL. Screens call `listHistory(db)`, `addHistory(...)` — they never see SQL.
+
+- Change the database later (e.g. to Drizzle)? Only the repo changes.
+- `rowToEntry()` converts a **database row** (`snake_case`, `request_json` text) into an **app object** (`camelCase`, parsed `request`). Keeps database details out of the UI.
+- Easy to test: we pass a **fake db** that records the SQL and values.
+
+### Idea 9 — `SQLiteProvider` + `useSQLiteContext()`
+
+```tsx
+// _layout.tsx — once, at the top of the app
+<SQLiteProvider databaseName="pocket-api.db" onInit={migrateDb}>
+  <Stack>...</Stack>
+</SQLiteProvider>;
+
+// any screen
+const db = useSQLiteContext();
+```
+
+- Opens **one** database connection for the whole app (like Context).
+- `onInit` (our migrations) **finishes before any screen renders** → tables always exist.
+
+### Idea 10 — Auto-save after Send
+
+`send()` now **returns the outcome** (`{ response }` or `{ error }`, or `null` if a newer Send replaced it). The screen then saves:
+
+```ts
+const outcome = await send(request, { timeoutMs });
+if (outcome && shouldSaveToHistory(outcome)) {
+  try {
+    await addHistory(db, request, outcome);
+  } catch (e) {
+    console.warn('Could not save to history', e);
+  } // never break sending
+}
+```
+
+What's saved: every **response** (even 404/500), **timeouts** and **network errors**. Not saved: invalid URL/JSON (never left the phone) and **cancelled**.
+
+### Idea 11 — Loading data on screen focus
+
+Tabs **stay mounted** when you switch away, so `useEffect(..., [])` would load History only **once** — new requests wouldn't appear. `useFocusEffect` (from `expo-router`) runs **every time the tab comes into view**:
+
+```ts
+useFocusEffect(
+  useCallback(() => {
+    let active = true;
+    load(() => active);
+    return () => {
+      active = false;
+    }; // left the tab → ignore a late result
+  }, [load]),
+);
+```
+
+The `active` flag avoids setting state from an old, slow load (same race idea as `useSendRequest`).
+
+**4 states of async data:** error (with "Try again") → loading (spinner) → **empty** ("No requests yet" + icon, looks intentional) → list.
+
+### Idea 12 — FlashList: fast long lists
+
+`ScrollView` + `.map()` renders **every** item at once — 500 rows = slow. **FlashList** (like `FlatList`, but faster) renders only what's on screen and **recycles** row views as you scroll.
+
+```tsx
+<FlashList
+  data={entries}
+  keyExtractor={(entry) => String(entry.id)}   // stable key per row
+  renderItem={({ item }) => <HistoryItem entry={item} ... />}
+  ListHeaderComponent={...}                     // "12 requests · Clear all"
+/>
+```
+
+This is called **virtualization**. FlashList v2 measures rows itself (no size hints needed).
+
+### Idea 13 — Persisting a Zustand store
+
+```ts
+create<SettingsState>()(
+  persist((set) => ({ timeoutMs: 30_000, setTimeoutMs: ... }), {
+    name: 'settings',
+    storage: createJSONStorage(() => Storage),   // expo-sqlite/kv-store
+    partialize: (state) => ({ timeoutMs: state.timeoutMs }), // save data only
+  }),
+);
+```
+
+`persist` saves on every change and **rehydrates** (loads back) on app start. Settings = small → key-value store, not a table.
+
+### Idea 14 — Why raw SQL and not Drizzle (blueprint said Drizzle)
+
+**Drizzle** is an ORM: you describe tables in TypeScript and get typed queries + generated migrations. Great for bigger apps. We skipped it for now because:
+
+- It needs extra setup (drizzle-kit, Babel + Metro config for `.sql` files).
+- Writing SQL yourself teaches what an ORM does underneath — that's what interviews ask about.
+- Our repo pattern means switching to Drizzle later only touches the repo files.
+
+### Debug tip
+
+In the Expo terminal press **Shift + M** → **Open expo-sqlite** → browse the tables and run queries on the app's real database.
+
+### Verification
+
+- Real SQLite run (Node's built-in `node:sqlite`): migration applies once and a second run is a no-op; insert/list/delete/clear work; a URL with `'` is stored safely; 520 inserts → 500 kept; `EXPLAIN QUERY PLAN` uses the index.
+- 69 Jest tests, `tsc`, lint, Prettier, Android bundle ✅.
+
+### 🎤 Interview-ready
+
+- **"How do you store data locally in React Native?"** — "Key-value storage for small settings, SQLite for structured lists I query and sort, and SecureStore (Keychain/Keystore) for secrets. Memory state is only for the current session."
+- **"What is SQL injection and how do you prevent it?"** — "Building SQL by concatenating user input lets input change the query. Always use parameterized queries so values are bound as data."
+- **"How do you handle schema changes in a mobile database?"** — "Versioned, append-only migrations tracked with `PRAGMA user_version`, run inside a transaction at startup, never editing shipped migrations."
+- **"FlatList vs ScrollView?"** — "ScrollView renders everything; FlatList/FlashList virtualize — render only visible rows and recycle them — so long lists stay smooth."
+- **"What's an index and its cost?"** — "A lookup structure that speeds up filtering/sorting on a column; costs storage and slower writes."
+
+### Self-check
+
+<details>
+<summary><b>1. Why does <code>history</code> have <code>request_json TEXT</code> instead of columns for every header and param?</b></summary>
+
+The request has nested lists (params, headers, form fields). We never search inside them, so storing the whole request as one JSON text is simpler. We keep separate columns only for what we show or sort (method, url, status, created_at).
+
+</details>
+
+<details>
+<summary><b>2. You need a new column <code>name</code> in history. What do you do?</b></summary>
+
+Add a **new** migration at the end: `ALTER TABLE history ADD COLUMN name TEXT;`. Never edit migration 1.
+
+</details>
+
+<details>
+<summary><b>3. Why <code>useFocusEffect</code> and not <code>useEffect</code> on the History tab?</b></summary>
+
+Tabs stay mounted, so `useEffect([])` runs once. `useFocusEffect` re-runs each time the tab is shown, so new requests appear.
+
+</details>
+
+<details>
+<summary><b>4. Where should an API token be stored?</b></summary>
+
+SecureStore (encrypted Keychain/Keystore) — not SQLite, not kv-store, not AsyncStorage.
+
+</details>
+
+---
+
+## 4.2 Collections: foreign keys, JOINs, dynamic routes & dialogs
+
+### What we built
+
+```
+src/db/migrations.ts                       ← migration 2: collections + saved_requests tables
+src/features/collections/collectionsRepo.ts ← all collections SQL + validateName, defaultRequestName
+src/app/(tabs)/collections.tsx             ← list of collections, + New, long-press → Rename/Delete
+src/app/collection/[id].tsx                ← NEW dynamic route: the requests inside one collection
+src/components/request/SaveRequestDialog.tsx ← bookmark button → name + pick/create collection → save
+src/components/ui/Dialog.tsx               ← reusable modal card
+src/components/ui/TextPromptDialog.tsx     ← "type a name" dialog (create / rename)
+src/components/ui/ScreenStates.tsx         ← LoadingState, ErrorState, EmptyState (shared)
+src/hooks/useFocusData.ts                  ← reusable "load on focus" hook (History now uses it too)
+tests: collectionsRepo.test.ts → 80 tests total
+```
+
+**Flow:** Request tab → 🔖 (top right) → name it ("GET /posts/1" by default) → pick a collection or "+ New" → Save. Collections tab → tap a collection → tap a request → it opens in the Request tab.
+
+### Idea 1 — Relationships between tables: foreign keys
+
+One collection **has many** saved requests ("one-to-many"). The child row stores the parent's id:
+
+```sql
+CREATE TABLE saved_requests (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  collection_id INTEGER NOT NULL REFERENCES collections (id) ON DELETE CASCADE,
+  ...
+);
+```
+
+- **`REFERENCES collections (id)`** = a **foreign key**: `collection_id` must match an existing collection. SQLite refuses orphans — we tested: saving into collection 999 → `FOREIGN KEY constraint failed`.
+- SQLite only checks foreign keys if **`PRAGMA foreign_keys = ON`** — set on every connection in `migrateDb` (that's why we added it in 4.1).
+
+### Idea 2 — `ON DELETE CASCADE`
+
+Delete a collection → SQLite **automatically deletes its saved requests**. No extra code, no leftovers.
+
+| Option               | When the parent is deleted…                       |
+| -------------------- | ------------------------------------------------- |
+| `CASCADE`            | children are deleted too (our choice)             |
+| `SET NULL`           | children stay, their `collection_id` becomes NULL |
+| `RESTRICT` / default | the delete is **refused** while children exist    |
+
+The UI warns first: _"Its 3 saved requests will be deleted too."_ Tested: delete collection → `saved_requests` count 0 ✅ (blueprint "done when": _Deleting a collection deletes its requests_).
+
+### Idea 3 — `JOIN` + `GROUP BY` + `COUNT`
+
+To show "Work · 3 requests" we combine two tables:
+
+```sql
+SELECT c.id, c.name, c.created_at, COUNT(r.id) AS request_count
+FROM collections c
+LEFT JOIN saved_requests r ON r.collection_id = c.id
+GROUP BY c.id
+ORDER BY c.name COLLATE NOCASE;
+```
+
+- **JOIN** = glue rows from two tables where the condition matches.
+- **LEFT JOIN** = keep **every** collection, even with no requests (an INNER JOIN would drop empty collections).
+- **GROUP BY c.id** + **COUNT(r.id)** = one row per collection with the number of matches (0 for empty ones, because `COUNT` skips NULLs).
+- **`COLLATE NOCASE`** = sort "apple" and "Banana" alphabetically, ignoring upper/lower case.
+
+One query instead of "load collections, then count each one" (that would be the **N+1 query problem**: 1 query + N more).
+
+### Idea 4 — Schema upgrade on real phones
+
+Phones that ran 4.1 have `user_version = 1`. On next launch `migrateDb` runs **only migration 2** → history is kept. Tested with real SQLite: v1 database with a history row → upgrade → version 2, history still there ✅. This is exactly why migrations are append-only.
+
+### Idea 5 — Dynamic routes: `[id].tsx`
+
+```
+src/app/collection/[id].tsx   →   /collection/1, /collection/2, ...
+```
+
+Square brackets = a **URL parameter**. One file serves every collection.
+
+```ts
+// go there
+router.push({ pathname: '/collection/[id]', params: { id: String(collection.id) } });
+
+// inside the screen
+const { id } = useLocalSearchParams<{ id: string }>(); // always a string → Number(id)
+```
+
+- It's outside `(tabs)/`, so it opens **on top of the tabs** in the root Stack (with a back button), not as a 5th tab.
+- `<Stack.Screen options={{ title: collection.name }} />` **inside the screen** sets its header title from data.
+- **Typed routes** (`experiments.typedRoutes`): TypeScript knows every valid route and catches typos. After adding a route file, the route types are regenerated when `npx expo start` runs — until then `tsc` complains that `/collection/[id]` doesn't exist.
+
+### Idea 6 — `router.push` vs `router.navigate`
+
+|                         | Does                                                                                                |
+| ----------------------- | --------------------------------------------------------------------------------------------------- |
+| `router.push(path)`     | always adds a new screen on top (back goes to where you were)                                       |
+| `router.navigate(path)` | goes to that route; if it already exists in history, **goes back to it** instead of stacking a copy |
+| `router.back()`         | one step back                                                                                       |
+
+We `push` to open a collection, and `navigate('/')` to return to the Request tab after loading a request.
+
+### Idea 7 — A reusable custom hook: `useFocusData`
+
+History and two new screens all needed: load on focus + ignore late results + loading/error state + retry. Instead of copying that 3 times:
+
+```ts
+const fetchHistory = useCallback(() => listHistory(db), [db]);
+const { data, setData, error, reload } = useFocusData(fetchHistory);
+```
+
+- **Generic** `useFocusData<T>` works for any data type.
+- The fetcher must be wrapped in **`useCallback`**: otherwise it's a new function every render → the hook would reload forever.
+- **DRY** (don't repeat yourself): fix a bug once, all screens get it.
+
+Same idea for the UI: `LoadingState`, `ErrorState`, `EmptyState` in `ScreenStates.tsx`.
+
+### Idea 8 — Modals & our own dialogs
+
+`Alert.alert` is great for confirmations (we use it for delete), but **`Alert.prompt` (text input) is iOS-only**. So we built:
+
+- **`Dialog`** = React Native `<Modal transparent>` + dimmed backdrop (tap to close) + card. `onRequestClose` handles the **Android back button**. A `KeyboardAvoidingView` inside keeps inputs above the keyboard.
+- **`TextPromptDialog`** = Dialog + Input + validation + Cancel/Confirm.
+- Parent shows it with `{prompt && <TextPromptDialog ... />}` → **mounted only while open**, so its state starts fresh each time (no stale text from last time).
+
+A small **discriminated union** describes which dialog is open:
+
+```ts
+type Prompt = { mode: 'create' } | { mode: 'rename'; collection: Collection } | null;
+```
+
+TypeScript knows `prompt.collection` exists **only** when `mode === 'rename'`.
+
+### Idea 9 — Header buttons with `navigation.setOptions`
+
+```tsx
+const navigation = useNavigation();
+useLayoutEffect(() => {
+  navigation.setOptions({
+    headerRight: () => <Pressable onPress={() => setSaveOpen(true)}>…</Pressable>,
+  });
+}, [navigation]);
+```
+
+A screen can configure its own navigator header. `useLayoutEffect` runs **before paint**, so the button doesn't flicker in.
+
+### Idea 10 — Validation in pure functions
+
+`validateName()` (required, max 60 chars) and `defaultRequestName()` ("GET /posts/1") are **pure** → unit tested with tables of inputs. The dialogs just call them and show the message.
+
+`useState(getRequestSnapshot)` — passing the **function** (not calling it) = **lazy initial state**: runs once when the dialog opens, so we save exactly the request you saw.
+
+### Not built (on purpose)
+
+- **Nested folders** (blueprint): would need a `parent_id` column pointing to `collections` (a self-referencing foreign key) and recursive UI. Flat collections cover the real need; nesting can come later.
+- **Update a saved request in place**: for now "save" always creates a new entry.
+
+### 🎤 Interview-ready
+
+- **"What's a foreign key and ON DELETE CASCADE?"** — "A column that must reference an existing row in another table, enforcing integrity. CASCADE deletes child rows automatically when the parent is deleted. In SQLite you must enable `PRAGMA foreign_keys`."
+- **"INNER vs LEFT JOIN?"** — "INNER returns only matching rows; LEFT keeps every row from the left table and fills NULLs where there's no match — e.g. collections with zero requests."
+- **"What's the N+1 problem?"** — "Running one query for a list and then one more per item. Fix it with a JOIN/aggregation or batching."
+- **"How do dynamic routes work in Expo Router?"** — "A file like `[id].tsx` matches any segment; read it with `useLocalSearchParams`. Navigate with `router.push({ pathname, params })`."
+- **"How do you avoid duplicated data-loading logic?"** — "Extract a custom hook (generic over the data type) that handles loading, errors, cancellation and refresh."
+
+### Self-check
+
+<details>
+<summary><b>1. Why <code>LEFT JOIN</code> and not <code>JOIN</code> for the collections list?</b></summary>
+
+An inner JOIN only returns collections that have at least one request, so new empty collections would disappear from the list.
+
+</details>
+
+<details>
+<summary><b>2. What happens without <code>PRAGMA foreign_keys = ON</code>?</b></summary>
+
+SQLite ignores the `REFERENCES` rule: orphan requests could be saved, and deleting a collection would leave its requests behind (no cascade).
+
+</details>
+
+<details>
+<summary><b>3. You open <code>/collection/5</code>. What is <code>id</code>, and what type?</b></summary>
+
+`"5"` — a **string**. URL params are always strings, so we use `Number(id)`.
+
+</details>
+
+<details>
+<summary><b>4. Why must the fetcher passed to <code>useFocusData</code> be wrapped in <code>useCallback</code>?</b></summary>
+
+The hook's effect depends on it. A new function every render would re-run the effect every render → endless reloading.
+
+</details>
+
+---
+
+## 4.3 "Type less": making the app easy to use on a phone
+
+Typing on a phone keyboard is the #1 pain of a mobile API client. Goal: **less typing, more tapping.** (Researched what other mobile API apps do: they push "paste instead of type", one-tap headers, header autocomplete.)
+
+### What we built
+
+| Feature                | Where                                    | How it saves effort                                                                            |
+| ---------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| **URL suggestions**    | under the URL field                      | type `jso` → tap `https://jsonplaceholder.typicode.com/posts/1` (from History)                 |
+| **URL quick keys**     | row under the URL while typing           | `Paste` `https://` `/` `?` `&` `=` `.com` `localhost:`                                         |
+| **Paste**              | first quick key                          | puts a copied URL in the field (checks it looks like a URL)                                    |
+| **Curly-quote fix**    | JSON body (as you type + before sending) | `“ ”` → `"` so JSON doesn't break for no visible reason                                        |
+| **Format** button      | JSON body                                | re-indents JSON, or says why it's invalid                                                      |
+| **JSON quick keys**    | under the body while typing              | `{ }` `[ ]` `"` `:` `,` `true` `false` `null` (brackets insert in pairs, cursor in the middle) |
+| **Header suggestions** | header key field                         | type `con` → tap `Content-Type`                                                                |
+| **Header presets**     | top of Headers tab                       | `+ JSON`, `+ Bearer token`, `+ API key`, `+ No cache`                                          |
+| **New request** (⊕)    | Request header, next to 🔖               | clears everything in one tap (asks first if there's something to lose)                         |
+| **Auto-scroll**        | after Send                               | jumps to the response                                                                          |
+| **Send from keyboard** | URL field                                | the keyboard's "Send" key sends the request                                                    |
+
+```
+src/features/typing/textHelpers.ts    ← insertAtSelection, applyUrlKey, looksLikeUrl,
+                                         normalizeSmartQuotes, formatJson, suggestUrls
+src/features/typing/headerPresets.ts  ← COMMON_HEADERS, HEADER_PRESETS, suggestHeaderNames, applyHeaderPreset
+src/hooks/useCursorInsert.ts          ← remembers the cursor so keys insert at the right spot
+src/components/ui/QuickKeys.tsx       ← the row of key buttons
+historyRepo.listRecentUrls()          ← distinct URLs, most recent first
+tests → 108 total
+```
+
+### Idea 1 — Product thinking: find the friction
+
+Before coding, list what's **tedious** for the user, then fix the biggest pains with the smallest changes. Each fix here is small, but together the app feels much faster. Interviewers love hearing _"I noticed users struggle with X, so I did Y"_.
+
+### Idea 2 — Suggestions are **derived**, not stored
+
+```ts
+const suggestions = focused ? suggestUrls(url, recentUrls) : [];
+```
+
+No `suggestions` state — computed during render from what you typed + recent URLs (same "compute, don't store" rule as 1.3). `suggestUrls` ranks "starts with" before "contains", ignores `http(s)://` and case.
+
+The recent URLs come from SQL: `SELECT url, MAX(created_at) ... GROUP BY url ORDER BY ... DESC` = each URL once, most recently used first. Loaded when the field gets focus.
+
+### Idea 3 — Inserting at the cursor (`onSelectionChange`)
+
+To insert `?` where the cursor is (not always at the end), we must **know** where the cursor is:
+
+```ts
+<TextInput onSelectionChange={(e) => (selectionRef.current = e.nativeEvent.selection)} />
+// { start: 7, end: 7 }  → cursor at position 7. start ≠ end → some text is selected.
+```
+
+- Stored in a **ref** (changes constantly, nothing on screen depends on it → no re-renders).
+- After inserting, we set the cursor **once** with the `selection` prop, then hand control back (`undefined`). Controlling the cursor all the time makes typing jumpy on Android.
+- The text math is a **pure function** (`insertAtSelection`) → unit tested, including "replace the selected text" and "stale cursor past the end".
+
+### Idea 4 — Taps that don't close the keyboard
+
+Tapping a quick key or suggestion must **not** dismiss the keyboard. `keyboardShouldPersistTaps="handled"` on the screen's ScrollView (and `"always"` on the QuickKeys row) lets the tap reach the button while the input keeps focus.
+
+### Idea 5 — Smart quotes (a real mobile bug)
+
+iOS (and some Android keyboards) auto-replace `"` with `“` / `”`. JSON only accepts straight quotes → `JSON.parse` fails and the user can't _see_ why. We fix it **twice**:
+
+1. As you type in JSON mode (`normalizeSmartQuotes` in `onChangeText`).
+2. Again in `buildRequestInit` before validating/sending (covers bodies saved earlier).
+
+### Idea 6 — Clipboard
+
+```ts
+const text = (await Clipboard.getStringAsync()).trim();
+if (looksLikeUrl(text)) setUrl(text);
+```
+
+Reading the clipboard only when the user taps **Paste** respects privacy (iOS shows a "pasted from…" notice). `looksLikeUrl` = no spaces + a scheme or a `host.tld` / `localhost` shape.
+
+### Idea 7 — Presets merge, they don't duplicate
+
+`applyHeaderPreset` adds headers, but if `content-type` (any case) already exists it **updates** that row instead of adding a second `Content-Type`. Empty placeholder rows are dropped first. Pure function → tested.
+
+### Idea 8 — `useCallback` for functions used in effects
+
+The ⊕ button's handler is used inside `useLayoutEffect` (to put it in the header). A plain function is new every render → the effect would re-run every render. `useCallback(fn, [reset])` keeps the **same function** until `reset` changes. (The lint rule `react-hooks/exhaustive-deps` pointed this out.)
+
+### Idea 9 — Scroll to a position: `ref` + `onLayout`
+
+```tsx
+<Text onLayout={(e) => (responseY.current = e.nativeEvent.layout.y)}>Response</Text>;
+scrollRef.current?.scrollTo({ y: responseY.current, animated: true });
+```
+
+`onLayout` reports where a view ended up after layout; the ScrollView ref lets us scroll there after Send.
+
+### 🎤 Interview-ready
+
+- **"How would you improve UX of text-heavy mobile forms?"** — "Reduce typing: autocomplete from history, quick-insert keys, paste detection, presets, input normalization (smart quotes), sensible keyboard types and return-key actions, and auto-scrolling to results."
+- **"How do you insert text at the cursor in a TextInput?"** — "Track the selection with `onSelectionChange` in a ref, compute the new text with a pure function, then set `selection` once to place the cursor."
+- **"Why do JSON bodies typed on iPhones fail?"** — "Smart punctuation turns quotes into curly quotes; normalize them before parsing."
+
+### Self-check
+
+<details>
+<summary><b>1. Why is the cursor position kept in a ref, not state?</b></summary>
+
+It changes on every keystroke and tap, but nothing on screen shows it. A ref avoids pointless re-renders.
+
+</details>
+
+<details>
+<summary><b>2. You type <code>h</code>. Which comes first: <code>httpbin.org/json</code> or <code>api.github.com</code>?</b></summary>
+
+`httpbin.org/json` — it _starts with_ "h" (ignoring `https://`), while github only _contains_ an "h".
+
+</details>
+
+<details>
+<summary><b>3. Headers already have <code>content-type: text/plain</code>. You tap "+ JSON". Result?</b></summary>
+
+That row becomes `Content-Type: application/json` (no duplicate), and `Accept: application/json` is added.
+
+</details>
+
+---
+
+# Phase 5 — Environments, Auth & Security
+
+## 5.1 Environments and `{{variables}}`
+
+### What we built
+
+- **Environments**: named sets of variables, e.g. **Dev** (`baseUrl = https://dev.api.com`) and **Production** (`baseUrl = https://api.com`).
+- Write **`{{baseUrl}}/users`** or **`Bearer {{token}}`** anywhere: URL, params, headers, body, form fields.
+- **🌐 picker** at the top of the Request tab → switch environment in one tap. Remembered after restart.
+- **Live preview** under the URL: `→ https://dev.api.com/users`, or an orange warning `⚠ No value for {{token}}`.
+- Sending with an unknown variable is **blocked with a clear error** (instead of sending `https://{{baseUrl}}/...`).
+- **Manage**: Settings → Environments (or "Manage environments" in the picker) → list with a radio button for the active one → tap to edit name + variables.
+- URL quick keys now include `{{` and `}}`.
+
+```
+src/features/environments/variables.ts         ← findVariables, resolveText, resolveRequest, variablesFromRows
+src/features/environments/environmentsRepo.ts  ← SQL for environments
+src/db/migrations.ts                           ← migration 3: environments table
+src/store/environmentStore.ts                  ← the active environment, in memory
+src/store/settingsStore.ts                     ← + activeEnvironmentId (persisted)
+src/components/environments/ActiveEnvironmentLoader.tsx ← loads the active env at startup / on switch
+src/components/environments/EnvironmentPicker.tsx       ← 🌐 pill + chooser dialog
+src/app/environments/index.tsx, [id].tsx       ← list + editor screens
+tests → 121 total
+```
+
+### Idea 1 — Why environments?
+
+Real APIs have several copies: **local**, **dev/staging**, **production**. Same endpoints, different base URLs and tokens. Without variables you'd edit every saved request when switching. With them: **change one dropdown**.
+
+It's also the **#1 typing saver**: type the base URL and token **once**, reuse forever.
+
+### Idea 2 — Templates + regex replace
+
+```ts
+const VARIABLE = /\{\{\s*([\w.-]+)\s*\}\}/g;
+'{{baseUrl}}/users'.replace(VARIABLE, (whole, name) => variables[name] ?? whole);
+```
+
+- `\{\{` … `\}\}` = literal braces (escaped, because `{` means something in regex).
+- `\s*` = optional spaces, so `{{ baseUrl }}` works.
+- `([\w.-]+)` = **capture group**: the name (letters, digits, `_`, `.`, `-`).
+- `g` = replace **all** matches.
+- `replace` with a **function** decides each replacement: known → value, unknown → keep `{{name}}` and record it as missing.
+- `Object.prototype.hasOwnProperty.call(variables, name)` instead of `variables[name]`: plain objects inherit things like `toString`, and `{{toString}}` must NOT resolve to a function. (Tested.)
+
+### Idea 3 — Resolve at the last moment, keep the template
+
+```
+Request in the editor:   {{baseUrl}}/users   ← saved in History & Collections like this
+             │ resolveRequest(request, variables)   (inside sendRequest, just before fetch)
+             ▼
+Sent:                    https://dev.api.com/users
+```
+
+- The **template** is stored, not the resolved values → switching to Production makes the same saved request hit production. And tokens don't get copied into History.
+- `resolveRequest` returns a **new** object (immutability again) — the editor's request is never modified. Tested.
+- **Disabled rows** are skipped: their variables don't need values.
+
+### Idea 4 — Fail early with a clear message
+
+Postman sends `{{token}}` literally if it's undefined → confusing 401 errors. We **block** and explain:
+
+> **Unknown variable** — `{{token}} has no value. Add it to the active environment.`
+
+New error kind `'unknown-variable'`. Because `ERROR_TITLES` is a `Record<RequestErrorKind, string>`, TypeScript **forced** us to add its title — adding a union member makes the compiler show every place that must handle it.
+
+### Idea 5 — Storing a list as JSON in one column
+
+```sql
+CREATE TABLE environments (id ..., name TEXT, variables_json TEXT NOT NULL DEFAULT '[]', created_at ...);
+```
+
+vs a separate `environment_variables` table with a foreign key. We chose JSON because we **always load/save all variables together** and **never search inside them**. Rule of thumb:
+
+- Need to query/filter/join on the items? → **separate table**.
+- Always used as a whole? → **JSON column** is simpler.
+
+`DEFAULT '[]'` = if an insert doesn't give a value, SQLite uses an empty list.
+
+### Idea 6 — Three places for three kinds of state
+
+| What                                         | Where                                  | Why                                                   |
+| -------------------------------------------- | -------------------------------------- | ----------------------------------------------------- |
+| The environments + their variables           | **SQLite**                             | a list of records that must survive restart           |
+| **Which** one is active (an id)              | **settingsStore** (persisted kv-store) | a tiny preference                                     |
+| The active one's **variables, ready to use** | **environmentStore** (memory)          | instant access while typing (URL preview) and on Send |
+
+`ActiveEnvironmentLoader` connects them: a component that **renders nothing**, watches `activeEnvironmentId`, loads that environment from SQLite, and puts it in `environmentStore`. It sits in the root layout, inside `SQLiteProvider` (it needs the database).
+
+A component that renders `null` but runs effects is a common pattern for "background sync" logic.
+
+### Idea 7 — Edit locally, save explicitly
+
+The environment editor copies the environment into **local `useState`**, you edit freely, and only **Save** writes to SQLite (and refreshes `environmentStore` if it's the active one). **Back** without saving = nothing changed. Compare: the Request tab edits the store directly (it's a live document).
+
+### Idea 8 — Derived UI: the URL preview
+
+```ts
+const preview = findVariables(url).length > 0 ? resolveText(url, variables) : null;
+```
+
+Computed during render from `url` + `variables` — no extra state. RequestBar subscribes to `environmentStore.variables`, so switching environment updates the preview instantly.
+
+### 🎤 Interview-ready
+
+- **"How would you support multiple API environments?"** — "Named sets of variables with `{{name}}` templates in requests, resolved right before sending. Requests store the template, so switching environment changes the target without editing requests, and secrets aren't duplicated."
+- **"How do you safely look up a key in a JS object?"** — "Use `Object.hasOwn` / `hasOwnProperty`, or a `Map`, so inherited properties like `toString` don't match."
+- **"Separate table or JSON column?"** — "Separate table if I need to query, index or join on the items; JSON column if the list is always read and written as a whole."
+- **"What does a component that returns null do?"** — "It can still run hooks and effects — useful for background sync like loading data into a store."
+
+### Self-check
+
+<details>
+<summary><b>1. A saved request has URL <code>{{baseUrl}}/users</code>. You switch from Dev to Production. What changes?</b></summary>
+
+Nothing in the saved request. Next Send resolves `{{baseUrl}}` with Production's value, so it hits production.
+
+</details>
+
+<details>
+<summary><b>2. Header row <code>X-Debug: {{debug}}</code> is unticked, and <code>debug</code> isn't defined. Does Send work?</b></summary>
+
+Yes. Disabled rows aren't sent, so their variables aren't required.
+
+</details>
+
+<details>
+<summary><b>3. Why keep the active id in settingsStore but the variables in environmentStore?</b></summary>
+
+The id is a tiny preference that must persist (kv-store). The variables live in SQLite and are loaded into memory for instant use; persisting them twice would risk them getting out of sync.
+
+</details>
+
+---
+
+## 5.2 Auth tab + encrypted secrets
+
+**Goal:** stop typing `Authorization: Bearer eyJhbGci…` by hand, and stop leaving tokens in a plain file.
+
+**What we built**
+
+- **Auth tab** with 4 choices: No auth · Bearer token · Basic · API key (in a header **or** a query param).
+- **Secrets 🔒** section in each environment. Values there are **encrypted** with `expo-secure-store` and never go into SQLite.
+- Secrets show as `•••` in the URL preview, with a **Show values** button in the editor.
+- A note when the Auth tab **replaces** a header you added yourself, and a tip when you type a raw token instead of `{{token}}`.
+
+| File                                       | Job                                                          |
+| ------------------------------------------ | ------------------------------------------------------------ |
+| `src/types/http.ts`                        | `Auth` type + `NO_AUTH`                                      |
+| `src/features/http/applyAuth.ts`           | Auth → a header/param (`authEntry`, `applyAuth`, `toBase64`) |
+| `src/features/http/defaults.ts`            | `EMPTY_REQUEST`, `normalizeRequest` for old saved data       |
+| `src/features/environments/secretsRepo.ts` | Read/write secrets in SecureStore                            |
+| `src/components/request/AuthPanel.tsx`     | The Auth tab UI                                              |
+| `src/app/environments/[id].tsx`            | New Secrets section                                          |
+
+---
+
+### Idea 1 — The 3 common auth styles (all are "just a header")
+
+Servers need to know **who** is calling. Analogy: a club entrance.
+
+| Type        | What's sent                          | Analogy                                                                                                    |
+| ----------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| **Bearer**  | `Authorization: Bearer abc123`       | A wristband: "whoever _bears_ (holds) it gets in". The token usually came from a login call (often a JWT). |
+| **Basic**   | `Authorization: Basic dXNlcjpwYXNz`  | Saying your name + password at the door every time.                                                        |
+| **API key** | `x-api-key: k1` **or** `?api_key=k1` | A membership card number. Common for public APIs (weather, maps).                                          |
+
+So the Auth tab adds **no new networking**. It's a form that writes one header (or param) for you at Send time:
+
+```ts
+// applyAuth.ts (simplified)
+case 'bearer':  return { in: 'header', key: 'Authorization', value: `Bearer ${auth.token}` };
+case 'basic':   return { in: 'header', key: 'Authorization', value: `Basic ${toBase64(`${user}:${pass}`)}` };
+case 'api-key': return { in: auth.keyIn, key: auth.keyName, value: auth.keyValue };
+```
+
+> ⚠ API key in a **query param** ends up in server logs and browser history (URLs get logged everywhere). Prefer a header when the API allows it.
+
+### Idea 2 — Base64 is encoding, NOT encryption
+
+`dXNlcjpwYXNz` looks scrambled, but anyone can decode it back to `user:pass` in one line. Base64 only turns any bytes into safe letters for a header. **Basic auth is only safe over `https`**, which encrypts the whole request.
+
+|                                         | Reversible by anyone? | Needs a key? | Purpose                                                 |
+| --------------------------------------- | --------------------- | ------------ | ------------------------------------------------------- |
+| Encoding (base64, URL encoding)         | ✅ yes                | no           | Make data fit a format                                  |
+| Encryption (AES, what SecureStore uses) | ❌ only with the key  | yes          | Keep data secret                                        |
+| Hashing (SHA-256, bcrypt)               | ❌ never (one-way)    | no           | Check a value without storing it (passwords on servers) |
+
+**The UTF-8 trap.** `btoa()` only accepts characters 0–255. `btoa('pässwörd€')` **throws**. So we first turn the text into UTF-8 **bytes**, then base64 the bytes:
+
+```ts
+export function toBase64(text: string): string {
+  const bytes = new TextEncoder().encode(text); // "€" → 3 bytes: E2 82 AC
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte); // each byte → a 0–255 char
+  return btoa(binary);
+}
+```
+
+### Idea 3 — Order of steps at Send time
+
+```
+request (with {{token}})
+  → resolveRequest   fill {{variables}}, including auth fields   (5.1)
+  → applyAuth        auth → Authorization header / ?api_key       (new)
+  → buildUrl + buildRequestInit                                   (2.1)
+  → fetch
+```
+
+- **Resolve first**, so `Bearer {{token}}` becomes `Bearer abc123` _before_ the header is built.
+- Only the **selected** auth type is resolved. A stale `{{pw}}` in the Basic fields doesn't block a Bearer request (same idea as disabled rows in 5.1).
+- `applyAuth` returns a **new** request. The stored one still says `{{token}}`.
+
+**Conflict rule:** if Headers already has an enabled `Authorization` (any case: `authorization` too), the Auth tab **wins** and that row is dropped. The panel tells you this happens, so it's never a surprise. Query params are compared **case-sensitively**, because `?Key` and `?key` are different params, while header names are case-insensitive.
+
+### Idea 4 — Where should a token live? SQLite vs SecureStore
+
+|                                         | SQLite (`pocket-api.db`) | SecureStore                                                                                       |
+| --------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------- |
+| What it is                              | A normal file            | OS vault: **Android Keystore** / **iOS Keychain**                                                 |
+| Readable from a backup or rooted phone? | Yes, plain text          | Bytes are encrypted; the key never leaves the OS vault                                            |
+| Good for                                | Lots of data, queries    | Small secrets (tokens, passwords)                                                                 |
+| Limits                                  | Big                      | Small values (some iOS versions refused > ~2 KB), async calls, key names only `A-Z a-z 0-9 . - _` |
+| Uninstall                               | Deleted                  | Deleted on Android; iOS _may_ keep it (don't rely on it)                                          |
+
+Analogy: SQLite is your **notebook**, and SecureStore is the **bank locker**. You don't keep a whole notebook in a locker, and you don't write your PIN in the notebook.
+
+**Our design:**
+
+- Each environment has normal **Variables** (in SQLite) and **Secrets** (in SecureStore).
+- All secrets of one environment are stored as **one** encrypted JSON entry, under the key `env-secrets.<id>`.
+- When the environment loads, both are merged. On the same name, the secret wins:
+
+```ts
+variables: { ...variablesFromRows(environment.variables), ...secretVariables }, // later spread wins
+```
+
+- The request (and therefore History and Collections) stores only `{{token}}`. **The token value is never written to SQLite.** That meets the blueprint's goal: "Tokens are not visible in the SQLite file".
+
+⚠ If you type the real token straight into the Auth tab, it _does_ get saved in History. That's why the panel shows the 🔒 tip.
+
+**Save order matters.** In the environment editor we save secrets **first**, then SQLite. If SecureStore refuses (for example, a value too big), we show the error and nothing is half-saved.
+
+### Idea 5 — Adding a field without a migration (`normalizeRequest`)
+
+History and Collections store the request as **JSON** (`request_json`). Rows saved before today have **no `auth` key**. Options:
+
+1. A SQL migration that rewrites every row: heavy, risky.
+2. **Fill defaults when reading** ✅:
+
+```ts
+export function normalizeRequest(stored: Partial<RequestConfig>): RequestConfig {
+  return { ...EMPTY_REQUEST, ...stored, auth: { ...NO_AUTH, ...stored.auth } };
+}
+```
+
+Used in `rowToEntry`, `rowToSavedRequest` and `loadRequest`. This is called **schema evolution** or "defaults on read". It's the same trick mobile apps use for persisted state (zustand's `persist` has `version` + `migrate` for this). Rule of thumb: **new optional fields → defaults on read; renamed or removed columns → real migration.**
+
+### Idea 6 — Keeping every field when switching type
+
+`Auth` keeps **all** fields (token, username, password, keyName…), not only the selected type's. Switch Bearer → Basic → Bearer and your token is still there. Only the selected type is **sent**. `setAuth` takes a **partial** update:
+
+```ts
+setAuth: (changes) => set((state) => ({ auth: { ...state.auth, ...changes } })),
+// setAuth({ token: 'x' }) changes only the token
+```
+
+### Idea 7 — Masking on screen
+
+- `secureTextEntry` on a `TextInput` shows dots, with a **Show/Hide** toggle for checking typos.
+- `maskSecrets(variables, secretNames)` swaps secret values for `•••` **only for display** (the URL preview). Sending uses the real values. Screen-sharing or a person behind you shouldn't see a token.
+
+### Idea 8 — Testing native modules with `jest.mock`
+
+SecureStore is native code that doesn't exist in Node. `jest.mock('expo-secure-store', …)` replaces it with an in-memory `Map`, so `secretsRepo` logic (dropping empty rows, deleting when empty) is still tested. Pure functions (`toBase64`, `authEntry`, `applyAuth`) need no mocks at all, which is why the logic lives in them and not in components.
+
+Tests now: **153** (+32).
+
+### 🎤 Interview-ready
+
+- **"Bearer vs Basic vs API key?"** All three are credentials in a header. Basic sends base64 `user:pass` on every request. Bearer sends a token obtained from a login, and it can expire or be revoked without changing the password. An API key identifies the calling app, not a user.
+- **"Is base64 secure?"** No. It's encoding, reversible by anyone. Security comes from HTTPS (encryption in transit).
+- **"Where do you store tokens in React Native?"** Keychain/Keystore via `expo-secure-store` or `react-native-keychain`. Never AsyncStorage or SQLite in plain text. Keep values small; store references (`{{token}}`) elsewhere.
+- **"How do you add a field to persisted data without breaking old users?"** Make it optional and fill a default on read (or version + migrate). Never assume old data has the new shape.
+
+### Self-check
+
+<details>
+<summary><b>1. A Basic auth password is <code>pässwörd</code>. Why can't we just call <code>btoa('user:pässwörd')</code>?</b></summary>
+
+`btoa` only accepts characters with code 0–255. Characters outside that (like `€`) throw an error, and others encode as Latin-1 rather than the UTF-8 servers expect. Encode to UTF-8 bytes with `TextEncoder` first, then base64.
+
+</details>
+
+<details>
+<summary><b>2. Headers tab has <code>authorization: Bearer old</code> and the Auth tab has Bearer <code>new</code>. What is sent?</b></summary>
+
+Only `Authorization: Bearer new`. The Auth tab wins (case-insensitive match), and the panel warns you.
+
+</details>
+
+<details>
+<summary><b>3. You put <code>token</code> in Secrets and use <code>{{token}}</code> in the Auth tab. What's in the History row in SQLite?</b></summary>
+
+`"token":"{{token}}"`, only the placeholder. The real value exists only in SecureStore (encrypted) and in memory while sending.
+
+</details>
+
+<details>
+<summary><b>4. Why does an old History item (from before Auth existed) still open fine?</b></summary>
+
+`parseStoredRequest` → `normalizeRequest` fills the missing `auth` with `NO_AUTH` when reading.
+
+</details>
+
+---
+
+## 6.1 cURL import & export
+
+**Goal:** never retype a request that already exists somewhere. API docs, browser DevTools, Postman and teammates all share requests as **curl commands**.
+
+**What we built**
+
+- **Import:** paste a `curl …` command into the URL field, or tap the **Paste** key. Method, URL, params, headers, body and auth all fill in, and the screen shows "✓ Imported from cURL".
+- **Export:** the new **>_** button in the header is **Copy as cURL**. If the request uses `{{variables}}`, you choose **Keep {{variables}}** (to share) or **Fill in values** (to run it).
+- Anything that can't be imported (file uploads, `-F` multipart) shows a **note** instead of failing silently.
+
+| File                                  | Job                                                             |
+| ------------------------------------- | --------------------------------------------------------------- |
+| `src/features/curl/tokenize.ts`       | Split a shell command into words (quotes, escapes, line breaks) |
+| `src/features/curl/parseCurl.ts`      | Words → `RequestConfig` (+ warnings)                            |
+| `src/features/curl/toCurl.ts`         | `RequestConfig` → curl command                                  |
+| `RequestBar.tsx` / `(tabs)/index.tsx` | Paste detection, Copy button                                    |
+
+---
+
+### Idea 1 — What curl is
+
+`curl` is a command-line program that sends one HTTP request. It is the **universal language** for describing a request:
+
+```bash
+curl -X POST 'https://api.dev/users' \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Ana"}'
+```
+
+| Flag                                  | Meaning                               | Becomes in our app      |
+| ------------------------------------- | ------------------------------------- | ----------------------- |
+| `-X POST` / `--request`               | Method                                | Method chip             |
+| `-H 'Name: value'`                    | Header                                | Headers row             |
+| `-d` / `--data-raw` / `--data-binary` | Body                                  | Body tab                |
+| `--json '{…}'`                        | JSON body + JSON headers              | Body (json) + 2 headers |
+| `-u user:pass`                        | Basic auth                            | Auth tab → Basic        |
+| `-G`                                  | Put the `-d` data in the URL instead  | Params                  |
+| `-I` / `--head`                       | HEAD request                          | Method HEAD             |
+| `-A`, `-e`, `-b`                      | User-Agent, Referer, Cookie           | Headers                 |
+| `-s -L -k -v --compressed`            | Change how _the curl program_ behaves | Ignored                 |
+
+**curl's defaults** (it's easy to get these wrong):
+
+- No `-X` but there is `-d` → **POST**.
+- `-d` with no Content-Type → curl sends it as a **form** (`application/x-www-form-urlencoded`). We import it as form fields. If the text is valid JSON we pick JSON, because the user clearly meant it.
+- Several `-d` → joined with `&`.
+
+### Idea 2 — A parser in two stages: tokenizer → interpreter
+
+Analogy: reading a sentence. First you split it into **words** (tokenizer). Then you understand what the words **mean** (interpreter). Mixing both in one loop gets messy fast.
+
+```
+"curl -H 'Accept: json' https://x.dev"
+        │  tokenize (knows about quotes, nothing about curl)
+        ▼
+['curl', '-H', 'Accept: json', 'https://x.dev']
+        │  parseCurl (knows curl flags, nothing about quotes)
+        ▼
+{ method: 'GET', url: 'https://x.dev', headers: [Accept: json], … }
+```
+
+This is how compilers and SQL engines work too: **lexer → parser**. Each part is small and tested on its own.
+
+### Idea 3 — Shell quoting rules (the tokenizer)
+
+Why not `text.split(' ')`? Because `-H 'Accept: json'` has a space **inside** quotes. The rules we follow (same as bash):
+
+| Syntax                  | Meaning                            | Example → word                               |
+| ----------------------- | ---------------------------------- | -------------------------------------------- |
+| `'…'`                   | Everything literal                 | `'$HOME "x"'` → `$HOME "x"`                  |
+| `"…"`                   | Literal, except `\"` `\\` `\$`     | `"say \"hi\""` → `say "hi"`                  |
+| `$'…'`                  | Supports `\n` `\t` `\'`            | `$'a\nb'` → a, newline, b. Chrome uses this! |
+| `\x`                    | One escaped character              | `a\ b` → `a b`                               |
+| `\` + newline           | Line continues                     | Multi-line commands                          |
+| `^` / `` ` `` + newline | Same, for Windows cmd / PowerShell |                                              |
+
+The tokenizer is a **state machine**: one loop over the characters, and the current "mode" (outside, in single quotes, in double quotes…) decides what each character means. Unclosed quote? We throw a `CurlParseError` with a clear message instead of guessing.
+
+**Real-world gotchas we handle:**
+
+- **Smart quotes:** chat apps turn `'` into `’`, so we normalize first (same helper as 4.3).
+- **Pasting into a one-line input** may turn newlines into spaces, so `\ ` at the start of a word is also treated as a line continuation.
+- **Short flags:** `-XPOST` (value attached), `-sSL` (three flags in one word), `--request=PATCH` (`=` form).
+- **Flags we ignore but that take a value** (`-o file`, `-m 10`) must still **skip** their value. Otherwise `file` would be read as the URL!
+
+### Idea 4 — Export: build it exactly like Send does
+
+`toCurl` reuses the **same functions** as sending: `resolveRequest` → `applyAuth` → `buildUrl` → `buildRequestInit`. So the exported command equals what Send would send, including the default Content-Type and the Auth header. One source of truth means no "it works in the app but not in curl" bugs.
+
+**Quoting for the shell** (the reverse of the tokenizer):
+
+```ts
+export function shellQuote(word: string): string {
+  if (/^[\w@%+=:,./-]+$/.test(word)) return word; // safe as-is
+  return `'${word.replace(/'/g, `'\\''`)}'`;
+}
+```
+
+Inside `'…'` nothing is special except `'` itself. The trick `'\''` means: close the quote, add an escaped `'`, open the quote again. So `it's` → `'it'\''s'`.
+
+**Round-trip test:** `parseCurl(toCurl(request))` must give back the same request. This one test checks both directions at once, and it's a great testing pattern for any encoder/decoder pair (JSON, URL encoding, base64…).
+
+We also ran the exported commands with the **real curl** against httpbin.org: the `ä`/`ö` Basic auth, the quotes and `$HOME` in headers, and the form body all reached the server exactly right.
+
+### Idea 5 — Variables when exporting
+
+- **Keep `{{variables}}`:** safe to share (no secrets), but it won't run as-is.
+- **Fill in values:** runs immediately, but ⚠ **it includes secret values** in the clipboard.
+
+So we ask, and only when the request actually uses variables. A URL that still contains `{{…}}` skips URL validation, which would otherwise add `https://` and lowercase `{{baseUrl}}`.
+
+### Idea 6 — Detect intent from input
+
+No "Import" screen: if the text typed or pasted into the URL field starts with `curl `, we import it. One field, two behaviours, chosen by **what the user gave us**. Postman does the same. The check is strict (`/^\s*curl(\.exe)?\s/i`) so a URL like `https://curl.se` doesn't trigger it.
+
+### Self-check
+
+<details>
+<summary><b>1. <code>curl https://a.dev -d 'x=1'</code>: which method and body type?</b></summary>
+
+POST (data with no `-X`), form-urlencoded with field `x=1` (curl's default for `-d`).
+
+</details>
+
+<details>
+<summary><b>2. Why does the parser need to know that <code>-o</code> takes a value even though we ignore it?</b></summary>
+
+So it skips the value. Otherwise in `curl -o out.json https://a.dev` the word `out.json` would be taken as the URL.
+
+</details>
+
+<details>
+<summary><b>3. How do you put <code>it's</code> inside a single-quoted shell string?</b></summary>
+
+`'it'\''s'`: close the quote, add an escaped quote, reopen.
+
+</details>
+
+<details>
+<summary><b>4. Why reuse buildUrl/buildRequestInit in toCurl instead of writing the command directly from the fields?</b></summary>
+
+So the export matches exactly what Send sends (default Content-Type, Auth header, params encoding). One code path means the two can't drift apart.
+
+</details>
 
 ---
 

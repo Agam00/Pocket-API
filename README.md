@@ -35,18 +35,25 @@ Then scan the QR code with [Expo Go](https://expo.dev/go) on your phone.
 
 ## Scripts
 
-| Command             | What it does                  |
-| ------------------- | ----------------------------- |
-| `npm start`         | Start the Metro dev server    |
-| `npm run lint`      | Lint with ESLint and Prettier |
-| `npm run typecheck` | Type-check with TypeScript    |
-| `npm run format`    | Format all files              |
+| Command              | What it does                  |
+| -------------------- | ----------------------------- |
+| `npm start`          | Start the Metro dev server    |
+| `npm run lint`       | Lint with ESLint and Prettier |
+| `npm run typecheck`  | Type-check with TypeScript    |
+| `npm test`           | Run unit tests (Jest)         |
+| `npm run test:watch` | Re-run tests on every save    |
+| `npm run format`     | Format all files              |
 
 ## Project structure
 
 ```
 src/
-└── app/          # Screens (every file is a route)
+├── app/            # Screens (every file is a route)
+├── components/     # Reusable UI (ui/, request/, response/)
+├── features/http/  # Request engine: buildUrl, sendRequest, useSendRequest (+ __tests__)
+├── theme/          # Design tokens
+├── types/          # Shared types
+└── utils/          # Small helpers
 docs/
 └── notes.md      # My learning notes, phase by phase
 ```
@@ -56,8 +63,8 @@ docs/
 | Phase | Topic                   | Status |
 | ----- | ----------------------- | ------ |
 | 0     | Setup                   | ✅     |
-| 1     | UI & navigation         | ⬜     |
-| 2     | Request engine          | ⬜     |
+| 1     | UI & navigation         | ✅     |
+| 2     | Request engine          | ✅     |
 | 3     | State & forms           | ⬜     |
 | 4     | Persistence             | ⬜     |
 | 5     | Environments, auth      | ⬜     |
