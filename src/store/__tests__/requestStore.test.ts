@@ -1,6 +1,6 @@
 import { makeConfig, row } from '@/features/http/__fixtures__/requests';
 
-import { getRequestSnapshot, useRequestStore } from '../requestStore';
+import { getRequestSnapshot, selectIsEdited, useRequestStore } from '../requestStore';
 
 // Zustand stores are plain JavaScript, so we can test them without rendering anything:
 // call actions with getState(), then read the new state.
@@ -65,5 +65,46 @@ describe('requestStore', () => {
     store().loadRequest(old as never);
     expect(store().auth.type).toBe('none');
     expect(store().url).toBe('https://old.dev');
+  });
+});
+
+describe('requestStore: where the request came from (source)', () => {
+  const origin = { savedRequestId: 7, name: 'Login', collectionId: 2, collectionName: 'Work' };
+  const isEdited = () => selectIsEdited(useRequestStore.getState());
+
+  it('remembers the origin when opened from a collection, not edited yet', () => {
+    store().loadRequest(makeConfig({ url: 'https://a.dev/login' }), origin);
+    expect(store().source).toMatchObject(origin);
+    expect(isEdited()).toBe(false);
+  });
+
+  it('becomes "edited" after a change, and not after changing it back', () => {
+    store().loadRequest(makeConfig({ url: 'https://a.dev/login' }), origin);
+    store().setUrl('https://a.dev/login2');
+    expect(isEdited()).toBe(true);
+    store().setUrl('https://a.dev/login');
+    expect(isEdited()).toBe(false);
+  });
+
+  it('markSaved makes the current version the saved one', () => {
+    store().loadRequest(makeConfig({ url: 'https://a.dev/login' }), origin);
+    store().setMethod('POST');
+    store().markSaved(origin);
+    expect(isEdited()).toBe(false);
+  });
+
+  it('forgets the origin when loading without one (History, cURL), on reset or detach', () => {
+    store().loadRequest(makeConfig(), origin);
+    store().loadRequest(makeConfig());
+    expect(store().source).toBeNull();
+
+    store().loadRequest(makeConfig(), origin);
+    store().reset();
+    expect(store().source).toBeNull();
+
+    store().loadRequest(makeConfig(), origin);
+    store().forgetSource();
+    expect(store().source).toBeNull();
+    expect(isEdited()).toBe(false); // a new request is never "edited"
   });
 });

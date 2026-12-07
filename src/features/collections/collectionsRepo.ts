@@ -152,6 +152,21 @@ export async function deleteSavedRequest(db: SQLiteDatabase, id: number) {
   await db.runAsync('DELETE FROM saved_requests WHERE id = ?', id);
 }
 
+// Overwrites a saved request with a new version (same id, name and collection).
+// Returns false if it no longer exists (deleted meanwhile): the caller can offer "save as new".
+export async function updateSavedRequest(
+  db: SQLiteDatabase,
+  id: number,
+  request: RequestConfig,
+): Promise<boolean> {
+  const result = await db.runAsync(
+    'UPDATE saved_requests SET request_json = ? WHERE id = ?',
+    JSON.stringify(request),
+    id,
+  );
+  return result.changes > 0; // changes = how many rows the UPDATE touched
+}
+
 export async function renameSavedRequest(db: SQLiteDatabase, id: number, name: string) {
   await db.runAsync('UPDATE saved_requests SET name = ? WHERE id = ?', name.trim(), id);
 }

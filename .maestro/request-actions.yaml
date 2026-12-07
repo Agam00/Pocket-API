@@ -44,7 +44,9 @@ onFlowComplete:
 - eraseText: 80
 - inputText: 'User ${output.run}'
 - hideKeyboard
-- tapOn: 'Save'
+# After the first save the editor is linked to that saved request, so the button says
+# "Save as new" (the "Update" button is above it).
+- tapOn: 'Save as new'
 - tapOn: 'OK'
 
 # ---------- Rename ----------

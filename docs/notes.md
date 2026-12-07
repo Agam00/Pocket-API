@@ -62,6 +62,7 @@
 - [Phase 8 — v1.1 "Everyday comfort"](#phase-8--v11-everyday-comfort)
   - [8.1 Copy as code (cURL, JS fetch, JS axios, Python)](#81-copy-as-code-curl-js-fetch-js-axios-python)
   - [8.2 Rename, duplicate and move saved requests](#82-rename-duplicate-and-move-saved-requests--tests-on-a-real-database)
+  - [8.3 Update a saved request in place](#83-update-a-saved-request-in-place)
 
 ---
 
@@ -4651,6 +4652,103 @@ The foreign key on `collection_id`: SQLite rejects the UPDATE with "FOREIGN KEY 
 <summary><b>3. A fake database test passes, but the app crashes with "no such column". How?</b></summary>
 
 The fake only records SQL text; it never runs it. A real (in-memory) database would have failed the test.
+
+</details>
+
+---
+
+## 8.3 Update a saved request in place
+
+**Goal:** open "Login" from a collection, change it, tap 🔖 → **update "Login"**, instead of creating a second "Login".
+
+**What we built**
+
+- A banner above the URL: **📁 Work › Login**, plus **• edited** once you change anything, and ✕ to detach (keep editing as a new request).
+- 🔖 on an opened saved request offers **Update "Login"** first, then **Save as new** (pre-named "Login (copy)", same collection pre-selected).
+- After any save, the editor is linked to that saved request, so the next 🔖 can Update it.
+- If the saved request was deleted meanwhile, Update explains it and falls back to Save as new.
+
+| File                        | Job                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------ |
+| `src/store/requestStore.ts` | `source` (where it came from), `requestKey`, `selectIsEdited`, `markSaved`, `forgetSource` |
+| `collectionsRepo.ts`        | `updateSavedRequest` (returns false if the row is gone)                                    |
+| `RequestSourceBanner.tsx`   | The 📁 … › … • edited ✕ line                                                               |
+| `SaveRequestDialog.tsx`     | Update / Save as new                                                                       |
+
+---
+
+### Idea 1 — Remember the origin
+
+When a request is opened **from a collection**, the store keeps a small note:
+
+```ts
+source: { savedRequestId: 7, name: 'Login', collectionId: 2, collectionName: 'Work', savedJson: '...' }
+```
+
+Everything else that loads a request (History, cURL paste, New request) passes **no** origin, so the note is cleared automatically:
+
+```ts
+loadRequest: (request, origin) =>
+  set({ ...normalized, source: origin ? { ...origin, savedJson: requestKey(normalized) } : null }),
+```
+
+Design choice: the origin is an **optional parameter of the same action**, not a separate "setSource" call. Callers can't forget to clear it, because not passing it _is_ clearing it.
+
+### Idea 2 — Dirty state ("edited")
+
+"Edited" = the request now is different from the version that was saved. We keep the saved version as **text** (`savedJson`) and compare:
+
+```ts
+export function selectIsEdited(state: RequestState): boolean {
+  return state.source !== null && requestKey(state) !== state.source.savedJson;
+}
+```
+
+- `requestKey` turns only the **saved fields** into JSON (not the actions, not `source`).
+- Change the URL back to what it was → **not edited** again. Comparing values beats a simple "touched" flag.
+- It's a **selector returning a boolean**: the banner re-renders only when edited flips true ↔ false, not on every keystroke (same idea as the tab counts in 3.1).
+- After saving, `markSaved` stores the current version as the new `savedJson`.
+
+Analogy: the "unsaved changes" dot on a document tab in VS Code.
+
+### Idea 3 — UPDATE … WHERE id, and "it's gone"
+
+```sql
+UPDATE saved_requests SET request_json = ? WHERE id = ?
+```
+
+`runAsync` returns `changes` = how many rows were touched. **0 means the row doesn't exist any more** (deleted in another screen). Instead of silently doing nothing, we tell the user and offer Save as new. Always handle the "the thing I'm editing disappeared" case.
+
+### Idea 4 — A new feature changed an old test
+
+After the first save in the rename/move test, the editor is now linked to that request, so the save dialog says **"Save as new"** instead of "Save". The E2E suite caught this immediately. Running the **whole** suite after a feature isn't optional: features interact.
+
+### Idea 5 — E2E lesson: don't edit long text in tests
+
+`tapOn` the URL field puts the cursor **where the tap lands** (often the middle), and `eraseText` deletes backwards from there, so the result was `…/users/2pi…`. Fix: make the change with something unambiguous (tap **PUT**) and assert on that. Prefer taps over typing when the test is about something else.
+
+Tests now: **257** (+6) and **6** E2E flows (`.maestro/update-in-place.yaml`).
+
+### Self-check
+
+<details>
+<summary><b>1. You open "Login", change the URL, then change it back. Is it "edited"?</b></summary>
+
+No. Edited compares the current request with the saved version (`savedJson`), not "was anything touched".
+
+</details>
+
+<details>
+<summary><b>2. You open "Login" from a collection, then tap a History item. What happens to the banner?</b></summary>
+
+It disappears. History calls `loadRequest(request)` with no origin, which sets `source` to null.
+
+</details>
+
+<details>
+<summary><b>3. How does the app know an Update failed because the request was deleted?</b></summary>
+
+The UPDATE reports `changes = 0`: no row matched the id.
 
 </details>
 

@@ -7,29 +7,36 @@ import { Chip } from '@/components/ui/Chip';
 import { Dialog } from '@/components/ui/Dialog';
 import { Input } from '@/components/ui/Input';
 import {
+  copyName,
   createCollection,
   defaultRequestName,
   listCollections,
   saveRequest,
+  updateSavedRequest,
   validateName,
   type Collection,
 } from '@/features/collections/collectionsRepo';
-import { getRequestSnapshot } from '@/store/requestStore';
+import { getRequestSnapshot, useRequestStore } from '@/store/requestStore';
 import { colors, fontSize, spacing } from '@/theme/tokens';
 
 const NEW = 'new' as const;
 
 type SaveRequestDialogProps = {
   onClose: () => void;
-  onSaved: (collectionName: string) => void;
+  onSaved: (title: string, message: string) => void;
 };
 
 // "Save request" → name it, pick a collection (or create one), save.
+// If the request was opened from a collection, it first offers "Update" (overwrite it).
 export function SaveRequestDialog({ onClose, onSaved }: SaveRequestDialogProps) {
   const db = useSQLiteContext();
   // Snapshot once when the dialog opens: we save exactly what you saw.
   const [request] = useState(getRequestSnapshot);
-  const [name, setName] = useState(() => defaultRequestName(request));
+  const [source, setSource] = useState(() => useRequestStore.getState().source);
+  // Saving a copy of "Login"? Suggest "Login (copy)" instead of a generic name.
+  const [name, setName] = useState(() =>
+    source ? copyName(source.name) : defaultRequestName(request),
+  );
   const [collections, setCollections] = useState<Collection[] | null>(null);
   const [target, setTarget] = useState<number | typeof NEW>(NEW);
   const [newCollectionName, setNewCollectionName] = useState('My requests');
@@ -43,7 +50,9 @@ export function SaveRequestDialog({ onClose, onSaved }: SaveRequestDialogProps) 
       .then((list) => {
         if (!active) return;
         setCollections(list);
-        if (list.length > 0) setTarget(list[0].id);
+        // Pre-select the collection it came from, else the first one.
+        const preferred = list.find((c) => c.id === source?.collectionId) ?? list[0];
+        if (preferred) setTarget(preferred.id);
       })
       .catch((err: unknown) => {
         if (active) setError(err instanceof Error ? err.message : String(err));
@@ -51,7 +60,30 @@ export function SaveRequestDialog({ onClose, onSaved }: SaveRequestDialogProps) 
     return () => {
       active = false;
     };
+    // Runs once when the dialog opens (source is read once, at that moment).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [db]);
+
+  async function handleUpdate() {
+    if (!source) return;
+    setSaving(true);
+    try {
+      const updated = await updateSavedRequest(db, source.savedRequestId, request);
+      if (!updated) {
+        // Deleted since it was opened: say so and fall back to "save as new".
+        useRequestStore.getState().forgetSource();
+        setSource(null);
+        setSaving(false);
+        return setError(`"${source.name}" no longer exists. Save it as a new request below.`);
+      }
+      useRequestStore.getState().markSaved(source);
+      onSaved('Updated', `"${source.name}" in "${source.collectionName}" was updated.`);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setSaving(false);
+    }
+  }
 
   async function handleSave() {
     if (request.url.trim() === '') return setError('Enter a URL before saving.');
@@ -73,8 +105,12 @@ export function SaveRequestDialog({ onClose, onSaved }: SaveRequestDialogProps) 
         collectionId = target;
         collectionName = collections?.find((c) => c.id === target)?.name ?? '';
       }
-      await saveRequest(db, collectionId, name, request);
-      onSaved(collectionName);
+      const savedRequestId = await saveRequest(db, collectionId, name, request);
+      // From now on the editor is linked to the NEW saved request.
+      useRequestStore
+        .getState()
+        .markSaved({ savedRequestId, name: name.trim(), collectionId, collectionName });
+      onSaved('Saved', `Saved to "${collectionName}".`);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -84,6 +120,20 @@ export function SaveRequestDialog({ onClose, onSaved }: SaveRequestDialogProps) 
 
   return (
     <Dialog title="Save request" onClose={onClose}>
+      {source && (
+        <>
+          <Text style={styles.muted}>
+            Opened from &quot;{source.name}&quot; in {source.collectionName}.
+          </Text>
+          <Button
+            title={`Update "${source.name}"`}
+            onPress={handleUpdate}
+            disabled={saving}
+            accessibilityLabel="Update saved request"
+          />
+          <Text style={[styles.label, styles.orNew]}>Or save as a new request</Text>
+        </>
+      )}
       <Text style={styles.label}>Name</Text>
       <Input
         value={name}
@@ -129,7 +179,12 @@ export function SaveRequestDialog({ onClose, onSaved }: SaveRequestDialogProps) 
 
       <View style={styles.actions}>
         <Button title="Cancel" variant="secondary" onPress={onClose} />
-        <Button title="Save" onPress={handleSave} disabled={saving || collections === null} />
+        <Button
+          title={source ? 'Save as new' : 'Save'}
+          variant={source ? 'secondary' : 'primary'}
+          onPress={handleSave}
+          disabled={saving || collections === null}
+        />
       </View>
     </Dialog>
   );
@@ -141,5 +196,6 @@ const styles = StyleSheet.create({
   chipsBox: { maxHeight: 140 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   error: { color: colors.danger, fontSize: fontSize.sm },
+  orNew: { marginTop: spacing.sm },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm },
 });
