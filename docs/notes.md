@@ -51,6 +51,7 @@
   - [5.1 Environments and `{{variables}}`](#51-environments-and-variables)
   - [5.2 Auth tab + encrypted secrets](#52-auth-tab--encrypted-secrets)
   - [6.1 cURL import & export](#61-curl-import--export)
+  - [6.2 Search in History and Collections](#62-search-in-history-and-collections)
 
 ---
 
@@ -3968,6 +3969,199 @@ So it skips the value. Otherwise in `curl -o out.json https://a.dev` the word `o
 <summary><b>4. Why reuse buildUrl/buildRequestInit in toCurl instead of writing the command directly from the fields?</b></summary>
 
 So the export matches exactly what Send sends (default Content-Type, Auth header, params encoding). One code path means the two can't drift apart.
+
+</details>
+
+---
+
+## 6.2 Search in History and Collections
+
+**Goal:** find an old request in two seconds instead of scrolling through 500.
+
+**What we built**
+
+- **History:** a search bar (method, URL, status code, "timeout"…) plus **All / Success / Errors** chips. The header shows "3 of 120 requests".
+- **Collections:** a search bar that looks through saved requests in **every** collection (name, URL, method, collection name). Tap a result to open it in the Request tab.
+- Several words must **all** match, in any order: `post users 422`.
+
+| File                                                       | Job                                                                      |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `src/features/search/search.ts`                            | Pure helpers: `searchWords`, `filterHistory`, `escapeLike`, `likeClause` |
+| `src/hooks/useDebouncedValue.ts`                           | Wait until typing pauses                                                 |
+| `collectionsRepo.searchSavedRequests`                      | The SQL search                                                           |
+| `src/components/ui/SearchBar.tsx`                          | 🔍 input with a ✕ clear button                                           |
+| `src/components/collections/SavedRequestSearchResults.tsx` | Results list                                                             |
+
+---
+
+### Idea 1 — Search in memory or in the database?
+
+Two screens, **two different answers**, on purpose:
+
+|                      | History                        | Collections                   |
+| -------------------- | ------------------------------ | ----------------------------- |
+| Data already loaded? | Yes, the whole list (max 500)  | No, only the collection names |
+| Where we search      | **In memory** (`Array.filter`) | **In SQLite** (`LIKE`)        |
+| Cost per keystroke   | Microseconds                   | One query, so we **debounce** |
+
+Rule of thumb: **if the data is already in memory and small (hundreds or a few thousand items), filter in JS.** If it isn't loaded, or it's large, let the database do it (and add an index or full-text search when it gets big).
+
+History's filtered list is **derived during render**, not stored in state:
+
+```ts
+const visible = filterHistory(entries, query, filter); // recomputed each render, nothing to sync
+```
+
+Storing `visible` in `useState` would mean keeping two copies in sync, which is a classic source of bugs. Derived data should be **calculated, not stored**.
+
+### Idea 2 — Word-by-word matching
+
+```ts
+searchWords('  POST  users '); // → ['post', 'users']
+matchesWords('POST https://api.dev/users 422', ['users', 'post']); // → true
+```
+
+Every word must appear somewhere, in any order. That's how most app search boxes behave, and it's more forgiving than matching the whole phrase.
+
+### Idea 3 — SQL `LIKE`, and why it needs escaping
+
+`LIKE` is SQL's simple pattern match. It's case-insensitive for English letters in SQLite.
+
+| Pattern     | Means                              |
+| ----------- | ---------------------------------- |
+| `%`         | Any text (zero or more characters) |
+| `_`         | Exactly one character              |
+| `'%users%'` | Contains "users"                   |
+
+The trap: a user searching for `user_id` gets `_` treated as a wildcard, so `userXid` matches too. And `50%` would match "50 anything". Fix: **escape** the special characters and tell SQLite which escape character we use:
+
+```ts
+escapeLike('user_id'); // → 'user\_id'
+// SQL:  name LIKE ? ESCAPE '\'
+```
+
+We tested this on a real SQLite database: `user_id` finds only `user_id`, not `userXid`.
+
+⚠ Escaping for LIKE is a **different** problem from SQL injection. The search text still goes in as a `?` parameter (4.1), never glued into the SQL string. Only the column names and `LIKE ? ESCAPE '\'` pieces are built in code.
+
+### Idea 4 — `json_extract`: reading inside a JSON column
+
+Saved requests are stored as one JSON text (`request_json`). SQLite can still read a field out of it:
+
+```sql
+SELECT r.*, c.name AS collection_name
+FROM saved_requests r
+JOIN collections c ON c.id = r.collection_id      -- to show and search the collection name
+WHERE (r.name LIKE ? ESCAPE '\'
+    OR json_extract(r.request_json, '$.url') LIKE ? ESCAPE '\'
+    OR json_extract(r.request_json, '$.method') LIKE ? ESCAPE '\'
+    OR c.name LIKE ? ESCAPE '\')
+  AND (...same for the next word...)
+ORDER BY r.created_at DESC
+LIMIT 50
+```
+
+This is the trade-off from 5.1 (JSON column vs table) again. `json_extract` makes the JSON column searchable, but it can't use a normal index, so it reads every row. That's fine for hundreds of saved requests. For tens of thousands we'd add an extracted `url` column with an index, or SQLite **FTS5** (full-text search).
+
+`LIMIT 50`: never load more than the screen can usefully show.
+
+### Idea 5 — Debounce
+
+Typing "users" fires 5 changes in about a second. Without a debounce that's 5 database queries, and 4 of them are wasted.
+
+```ts
+export function useDebouncedValue<T>(value: T, delayMs = 250): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delayMs);
+    return () => clearTimeout(timer); // a new keystroke cancels the pending update
+  }, [value, delayMs]);
+  return debounced;
+}
+```
+
+Analogy: a lift door. It waits until people **stop** walking in before it closes; each new person restarts the wait.
+
+**Debounce vs throttle:**
+
+- **Debounce** runs once, after the activity stops. Good for search.
+- **Throttle** runs at most once per X ms during the activity. Good for scroll or resize handlers.
+
+**Debounce vs React's `useDeferredValue`:** `useDeferredValue` delays a slow **render** so typing stays smooth, but it doesn't reduce how many async calls you make. For database or network calls, debounce is the right tool.
+
+### Idea 6 — Race conditions in search
+
+Search "us" (slow query), then "users" (fast query). If "us" finishes **last**, the screen would show results for the old text. The `active` flag in the effect cleanup prevents it:
+
+```ts
+useEffect(() => {
+  let active = true;
+  searchSavedRequests(db, debouncedQuery).then((m) => active && setResults(m));
+  return () => {
+    active = false;
+  }; // this query is now outdated: ignore its result
+}, [db, debouncedQuery]);
+```
+
+This is the same pattern as `useFocusData` (4.2). For fetch calls you'd also **abort** the old request with an AbortController (2.1).
+
+### Idea 7 — Search bar outside the list
+
+The `SearchBar` sits **above** the `FlashList`, not inside `ListHeaderComponent`. In the header it would scroll away, and it could lose focus when the list re-renders. We also set:
+
+- `keyboardShouldPersistTaps="handled"`: the first tap on a result opens it, instead of only closing the keyboard.
+- `keyboardDismissMode="on-drag"`: scrolling the results hides the keyboard.
+
+### Idea 8 — Testing hooks with React Native Testing Library
+
+We added `@testing-library/react-native`, the standard way to test RN components and hooks. `renderHook` runs a hook inside a tiny test component. Fake timers let us "fast-forward" the debounce:
+
+```ts
+const { result, rerender } = await renderHook(({ value }) => useDebouncedValue(value, 250), {
+  initialProps: { value: 'u' },
+});
+await rerender({ value: 'use' });
+await act(async () => jest.advanceTimersByTime(250));
+expect(result.current).toBe('use');
+```
+
+In **v14** `renderHook`, `rerender` and `act` are **async** (React 19 renders concurrently), so we `await` them.
+
+Tests now: **203** (+14).
+
+### 🎤 Interview-ready
+
+- **"How would you implement search in a list?"** For small, loaded data, filter in memory and derive it during render. For larger data, query the database with parameters plus LIMIT, debounce the input, and ignore stale responses. At scale, add an index or full-text search.
+- **"Debounce vs throttle?"** Debounce waits for a pause, then runs once (search). Throttle runs at most every N ms (scroll).
+- **"What's wrong with `LIKE '%' + input + '%'`?"** Two things. Injection, if the input is concatenated into the SQL, so use parameters. And wildcards: `%` and `_` in the input act as patterns, so escape them with `ESCAPE`.
+
+### Self-check
+
+<details>
+<summary><b>1. Why does History filter in memory but Collections search in SQL?</b></summary>
+
+History already has every entry loaded (max 500), so a JS filter is instant. Collections only loads collection names, so finding requests inside them needs a query.
+
+</details>
+
+<details>
+<summary><b>2. Without <code>escapeLike</code>, what would searching for <code>user_id</code> also match?</b></summary>
+
+Any text with `user` + any one character + `id`, like `userXid`, because `_` is a single-character wildcard in LIKE.
+
+</details>
+
+<details>
+<summary><b>3. Why not keep the filtered History list in <code>useState</code>?</b></summary>
+
+It's derived from `entries` + `query` + `filter`. Storing it would create a second copy that must be kept in sync by hand. Computing it during render is always correct.
+
+</details>
+
+<details>
+<summary><b>4. You type "us", pause, then "users". What stops the "us" results from replacing the "users" results?</b></summary>
+
+The effect cleanup sets `active = false` for the "us" query when the input changes, so its late result is ignored.
 
 </details>
 

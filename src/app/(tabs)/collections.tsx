@@ -5,8 +5,10 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { SavedRequestSearchResults } from '@/components/collections/SavedRequestSearchResults';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/ScreenStates';
+import { SearchBar } from '@/components/ui/SearchBar';
 import { TextPromptDialog } from '@/components/ui/TextPromptDialog';
 import {
   createCollection,
@@ -26,6 +28,7 @@ export default function CollectionsScreen() {
   const fetchCollections = useCallback(() => listCollections(db), [db]);
   const { data: collections, error, reload } = useFocusData(fetchCollections);
   const [prompt, setPrompt] = useState<Prompt>(null);
+  const [query, setQuery] = useState('');
 
   function openCollection(collection: Collection) {
     // Dynamic route: src/app/collection/[id].tsx receives id = "3".
@@ -95,42 +98,51 @@ export default function CollectionsScreen() {
     );
   }
 
+  const searching = query.trim() !== '';
+
   return (
     <View style={styles.screen}>
-      <FlashList
-        data={collections}
-        keyExtractor={(collection) => String(collection.id)}
-        renderItem={({ item }) => (
-          <Pressable
-            onPress={() => openCollection(item)}
-            onLongPress={() => showOptions(item)}
-            accessibilityRole="button"
-            accessibilityLabel={`${item.name}, ${item.requestCount} requests`}
-            accessibilityHint="Opens the collection. Long press to rename or delete."
-            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-          >
-            <Ionicons name="folder-outline" size={22} color={colors.primary} />
-            <View style={styles.main}>
-              <Text style={styles.name} numberOfLines={1}>
-                {item.name}
-              </Text>
-              <Text style={styles.muted}>
-                {item.requestCount} {item.requestCount === 1 ? 'request' : 'requests'}
-              </Text>
+      <View style={styles.searchArea}>
+        <SearchBar value={query} onChangeText={setQuery} placeholder="Search saved requests" />
+      </View>
+      {searching ? (
+        <SavedRequestSearchResults query={query} />
+      ) : (
+        <FlashList
+          data={collections}
+          keyExtractor={(collection) => String(collection.id)}
+          renderItem={({ item }) => (
+            <Pressable
+              onPress={() => openCollection(item)}
+              onLongPress={() => showOptions(item)}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.name}, ${item.requestCount} requests`}
+              accessibilityHint="Opens the collection. Long press to rename or delete."
+              style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+            >
+              <Ionicons name="folder-outline" size={22} color={colors.primary} />
+              <View style={styles.main}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {item.name}
+                </Text>
+                <Text style={styles.muted}>
+                  {item.requestCount} {item.requestCount === 1 ? 'request' : 'requests'}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </Pressable>
+          )}
+          ListHeaderComponent={
+            <View style={styles.header}>
+              <Button
+                title="+ New collection"
+                variant="secondary"
+                onPress={() => setPrompt({ mode: 'create' })}
+              />
             </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-          </Pressable>
-        )}
-        ListHeaderComponent={
-          <View style={styles.header}>
-            <Button
-              title="+ New collection"
-              variant="secondary"
-              onPress={() => setPrompt({ mode: 'create' })}
-            />
-          </View>
-        }
-      />
+          }
+        />
+      )}
       {dialog}
     </View>
   );
@@ -138,6 +150,7 @@ export default function CollectionsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  searchArea: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   header: { padding: spacing.lg },
   row: {
     flexDirection: 'row',

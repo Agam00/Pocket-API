@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { likeClause, searchWords } from '@/features/search/search';
 import { splitUrl } from '@/features/http/urlParams';
 import { parseStoredRequest } from '@/features/http/defaults';
 import type { RequestConfig } from '@/features/http/types';
@@ -149,4 +150,37 @@ export async function saveRequest(
 
 export async function deleteSavedRequest(db: SQLiteDatabase, id: number) {
   await db.runAsync('DELETE FROM saved_requests WHERE id = ?', id);
+}
+
+// ---------- Search across all collections ----------
+
+export type SavedRequestMatch = SavedRequest & { collectionName: string };
+
+const SEARCH_LIMIT = 50;
+
+// Finds saved requests in ANY collection whose name, URL, method or collection name contains
+// every word. json_extract reads one field out of the request_json column, inside SQLite.
+export async function searchSavedRequests(
+  db: SQLiteDatabase,
+  query: string,
+): Promise<SavedRequestMatch[]> {
+  const words = searchWords(query);
+  if (words.length === 0) return [];
+  const where = likeClause(words, [
+    'r.name',
+    "json_extract(r.request_json, '$.url')",
+    "json_extract(r.request_json, '$.method')",
+    'c.name',
+  ]);
+  const rows = await db.getAllAsync<SavedRequestRow & { collection_name: string }>(
+    `SELECT r.*, c.name AS collection_name
+     FROM saved_requests r
+     JOIN collections c ON c.id = r.collection_id
+     WHERE ${where.sql}
+     ORDER BY r.created_at DESC
+     LIMIT ?`,
+    ...where.args,
+    SEARCH_LIMIT,
+  );
+  return rows.map((row) => ({ ...rowToSavedRequest(row), collectionName: row.collection_name }));
 }
