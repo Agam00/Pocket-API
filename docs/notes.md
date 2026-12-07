@@ -59,6 +59,8 @@
   - [6.3 Checks (assertions) + E2E tests with Maestro](#63-checks-assertions--e2e-tests-with-maestro)
 - [Phase 7 — Polish & Release](#phase-7--polish--release)
   - [7.1 App identity: icon, splash, app ID, health check](#71-app-identity-icon-splash-app-id-health-check)
+- [Phase 8 — v1.1 "Everyday comfort"](#phase-8--v11-everyday-comfort)
+  - [8.1 Copy as code (cURL, JS fetch, JS axios, Python)](#81-copy-as-code-curl-js-fetch-js-axios-python)
 
 ---
 
@@ -4452,6 +4454,102 @@ No. Expo Go can't show your splash or icon. They're baked in at build time by th
 <summary><b>4. After <code>npx expo install --fix</code> the app shows "Something went wrong". First thing to try?</b></summary>
 
 Restart the dev server with a clean cache: `npx expo start -c`. If `npx expo export` succeeds, the code itself is fine.
+
+</details>
+
+---
+
+# Phase 8 — v1.1 "Everyday comfort"
+
+## 8.1 Copy as code (cURL, JS fetch, JS axios, Python)
+
+**Goal:** a request that works in Pocket API should be **one tap** away from working in your code.
+
+**What we built**
+
+- The `</>` button (top right) opens **Copy as code**: pick **cURL**, **JS fetch**, **JS axios** or **Python (requests)**, see the code instantly, tap **Copy**.
+- If the request uses `{{variables}}`: **Keep {{variables}}** (safe to share) or **Fill in values** (runnable, with a warning that secrets are included).
+
+| File                                          | Job                                                                             |
+| --------------------------------------------- | ------------------------------------------------------------------------------- |
+| `src/features/codegen/prepareExport.ts`       | Step 1: the exact request Send would make (variables, auth, URL, headers, body) |
+| `src/features/codegen/generators.ts`          | Step 2: print it as fetch / axios / Python                                      |
+| `src/features/curl/toCurl.ts`                 | Now uses step 1 too (refactored)                                                |
+| `src/components/request/CodeExportDialog.tsx` | The dialog                                                                      |
+
+---
+
+### Idea 1 — Two steps: prepare, then print
+
+```
+RequestConfig ──prepareExport──▶ PreparedRequest ──▶ toCurl / toFetch / toAxios / toPython
+ (editor data)    (shared: vars,     { method, url,      (one small "printer" per language)
+                   auth, URL, body)    headers, body, json }
+```
+
+Analogy: a translator first understands the sentence (one step for every language), then writes it in French, Hindi or Spanish. Compilers work the same way: a **front end** builds one middle representation, many **back ends** print it for different targets.
+
+Why it matters:
+
+- A bug fixed in `prepareExport` (e.g. auth headers) is fixed for **every** language at once.
+- Adding a language later (Go, Java…) = one new small function, nothing else changes.
+
+### Idea 2 — Refactoring with a safety net
+
+We moved code out of `toCurl` into `prepareExport`. **Before** writing anything new, the 36 existing cURL tests had to pass again. They did, so the refactor changed nothing visible. That's what tests are for: **changing code without fear**.
+
+### Idea 3 — Generating code safely: escaping
+
+The URL, headers and body can contain `"`, `'`, `\`, new lines, `ä`… Gluing them into code text would break it (or worse, change what it does). Trick: **`JSON.stringify(text)` makes a string literal that is valid in both JavaScript and Python**:
+
+```ts
+JSON.stringify(`it's "7"`); // → "it's \"7\""   ✓ JS   ✓ Python
+```
+
+This is the same family of problem as SQL injection (4.1) and shell quoting (6.1): **data placed inside code must be escaped for that language.**
+
+### Idea 4 — JSON vs Python literals (recursion)
+
+JSON and Python dicts look almost the same, except `true/false/null` → `True/False/None`. `pythonLiteral` walks the value **recursively**: for an object it calls itself for each value, for an array for each item, building indentation as it goes. Recursion is the natural tool for nested data (same as a JSON tree viewer, F4).
+
+### Idea 5 — Test that generated code really works
+
+Comparing text only proves the text looks right. We went further:
+
+- **JavaScript:** the tests **run** the generated code with a fake `fetch`/`axios` (`new Function(...)`) and check the exact call: URL, method, headers, body.
+- **Python:** we ran the generated file with the **real Python** interpreter and a fake `requests` module that prints what it receives. Every value (False/None/True, quotes, `ä`, Basic auth) was correct.
+
+Gotcha: Jest compiles `async` functions in **test files** into plain functions, so `Object.getPrototypeOf(async () => {}).constructor` didn't give an async function. Writing the async wrapper **inside the code string** avoided it.
+
+### Idea 6 — UI details
+
+- The code is **derived during render** from (language, request, toggle): switching languages is instant, nothing to sync.
+- The request is **snapshotted once** when the dialog opens (`useState(getRequestSnapshot)`, with a function so it runs only on the first render).
+- **Safe default:** variables stay as `{{name}}` unless you choose "Fill in values". Secrets never reach the clipboard by accident.
+- Code doesn't wrap: a horizontal `ScrollView` inside a vertical one, like a code editor.
+
+Tests now: **238** (+10) and **4** E2E flows (`.maestro/code-export.yaml`).
+
+### Self-check
+
+<details>
+<summary><b>1. You fix a bug in how the Auth header is built for export. How many languages does it fix?</b></summary>
+
+All of them: every generator gets its headers from the same `prepareExport`.
+
+</details>
+
+<details>
+<summary><b>2. Why not build the code with <code>`"${url}"`</code>?</b></summary>
+
+If the URL contains `"` or `\`, the generated code breaks or means something else. `JSON.stringify(url)` escapes it correctly for JS and Python.
+
+</details>
+
+<details>
+<summary><b>3. What does Python need instead of JSON's <code>true</code>, <code>false</code>, <code>null</code>?</b></summary>
+
+`True`, `False`, `None`.
 
 </details>
 
