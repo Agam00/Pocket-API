@@ -1,17 +1,20 @@
 import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { HistoryItem } from '@/components/history/HistoryItem';
+import { Chip } from '@/components/ui/Chip';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/ScreenStates';
+import { SearchBar } from '@/components/ui/SearchBar';
 import {
   clearHistory,
   deleteHistory,
   listHistory,
   type HistoryEntry,
 } from '@/features/history/historyRepo';
+import { filterHistory, HISTORY_FILTERS, type HistoryFilter } from '@/features/search/search';
 import { useFocusData } from '@/hooks/useFocusData';
 import { useRequestStore } from '@/store/requestStore';
 import { colors, fontSize, spacing } from '@/theme/tokens';
@@ -20,6 +23,8 @@ export default function HistoryScreen() {
   const db = useSQLiteContext();
   const fetchHistory = useCallback(() => listHistory(db), [db]);
   const { data: entries, setData: setEntries, error, reload } = useFocusData(fetchHistory);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<HistoryFilter>('all');
 
   function openEntry(entry: HistoryEntry) {
     useRequestStore.getState().loadRequest(entry.request);
@@ -67,10 +72,31 @@ export default function HistoryScreen() {
     );
   }
 
+  // At most 500 entries, already in memory: filtering them on every keystroke is instant,
+  // so no database query and no debounce needed. Derived during render, not stored in state.
+  const visible = filterHistory(entries, query, filter);
+  const filtering = query.trim() !== '' || filter !== 'all';
+
   return (
     <View style={styles.screen}>
+      {/* Outside the list, so the search field never scrolls away or loses focus. */}
+      <View style={styles.searchArea}>
+        <SearchBar value={query} onChangeText={setQuery} placeholder="Search URL, method, status" />
+        <View style={styles.filters}>
+          {HISTORY_FILTERS.map((option) => (
+            <Chip
+              key={option}
+              label={FILTER_LABELS[option]}
+              selected={filter === option}
+              onPress={() => setFilter(option)}
+            />
+          ))}
+        </View>
+      </View>
       <FlashList
-        data={entries}
+        data={visible}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         keyExtractor={(entry) => String(entry.id)}
         renderItem={({ item }) => (
           <HistoryItem entry={item} onPress={openEntry} onLongPress={confirmDelete} />
@@ -78,20 +104,38 @@ export default function HistoryScreen() {
         ListHeaderComponent={
           <View style={styles.header}>
             <Text style={styles.count}>
-              {entries.length} {entries.length === 1 ? 'request' : 'requests'}
+              {filtering ? `${visible.length} of ${entries.length}` : entries.length}{' '}
+              {entries.length === 1 ? 'request' : 'requests'}
             </Text>
             <Pressable onPress={confirmClearAll} hitSlop={8} accessibilityRole="button">
               <Text style={styles.clear}>Clear all</Text>
             </Pressable>
           </View>
         }
+        ListEmptyComponent={
+          <Text style={styles.noMatch}>No requests match{query ? ` "${query.trim()}"` : ''}.</Text>
+        }
       />
     </View>
   );
 }
 
+const FILTER_LABELS: Record<HistoryFilter, string> = {
+  all: 'All',
+  success: 'Success',
+  errors: 'Errors',
+};
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  searchArea: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.sm },
+  filters: { flexDirection: 'row', gap: spacing.sm },
+  noMatch: {
+    color: colors.textMuted,
+    fontSize: fontSize.sm,
+    textAlign: 'center',
+    padding: spacing.xl,
+  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
