@@ -2,6 +2,9 @@
 # Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
 appId: host.exp.exponent
 name: Rename, duplicate and move a saved request
+# Clean-up runs even if a step fails, so a failed run never leaves test data behind.
+onFlowComplete:
+  - runFlow: subflows/delete-test-collections.yaml
 ---
 - runFlow: subflows/open-app.yaml # fresh app inside Expo Go
 
@@ -23,6 +26,7 @@ name: Rename, duplicate and move a saved request
 - tapOn: 'Save request to a collection'
 - tapOn: '+ New'
 - tapOn: 'New collection name'
+- eraseText: 40 # the field is pre-filled (e.g. "My requests")
 - inputText: 'Target ${output.run}'
 - tapOn: 'Request name'
 - eraseText: 80
@@ -34,6 +38,7 @@ name: Rename, duplicate and move a saved request
 - tapOn: 'Save request to a collection'
 - tapOn: '+ New'
 - tapOn: 'New collection name'
+- eraseText: 40
 - inputText: 'Source ${output.run}'
 - tapOn: 'Request name'
 - eraseText: 80
@@ -70,13 +75,5 @@ name: Rename, duplicate and move a saved request
 - tapOn: 'Target ${output.run}.*'
 - assertVisible: 'Renamed ${output.run} \(copy\)' # now in Target
 - back
-
-# ---------- Clean up: delete both test collections ----------
-- longPressOn: 'Source ${output.run}.*'
-- tapOn: 'DELETE' # options alert
-- tapOn: 'DELETE' # "are you sure?" alert
-- longPressOn: 'Target ${output.run}.*'
-- tapOn: 'DELETE'
-- tapOn: 'DELETE'
-- assertNotVisible: 'Source ${output.run}.*'
-- assertNotVisible: 'Target ${output.run}.*'
+# ---------- Clean up ----------
+# Done by onFlowComplete (top of this file): it runs even when a step above fails.
