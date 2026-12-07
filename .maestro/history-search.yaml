@@ -1,0 +1,48 @@
+# Sends a request, then finds it with the History search.
+# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
+appId: host.exp.exponent # Expo Go (our app runs inside it during development)
+name: Send a request and find it in History
+---
+# Start clean: close Expo Go, so nothing is left over from a previous run (an open keyboard
+# hides the tab bar, a half-typed search...). Then open Pocket API inside Expo Go.
+# The dev server must be running: npx expo start
+- stopApp
+- openLink: ${EXPO_URL}
+- extendedWaitUntil:
+    visible: 'Request'
+    timeout: 30000
+
+# Start from a clean request.
+- tapOn: 'Request'
+- tapOn: 'New request'
+- runFlow:
+    when:
+      visible: 'Start a new request?'
+    commands:
+      - tapOn: 'NEW REQUEST'
+
+# Type a URL and send it.
+- tapOn: 'Request URL'
+- inputText: 'https://jsonplaceholder.typicode.com/posts/1'
+- hideKeyboard
+- tapOn: 'Send GET request'
+- extendedWaitUntil:
+    visible: '.*200.*'
+    timeout: 20000
+- takeScreenshot: 01-response
+
+# Find it in History.
+- tapOn: 'History'
+- tapOn: 'Search URL, method, status'
+- inputText: 'jsonplaceholder posts'
+- assertVisible: 'https://jsonplaceholder.typicode.com/posts/1'
+- takeScreenshot: 02-history-search
+
+# A search with no match shows the empty message.
+- eraseText: 40
+- inputText: 'nothing-matches-this'
+- assertVisible: 'No requests match.*'
+
+# Clear the search with the X button.
+- tapOn: 'Clear search'
+- assertNotVisible: 'No requests match.*'
