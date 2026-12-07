@@ -1,0 +1,18 @@
+# Settings shows the About section with the app version and the source code link.
+# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
+appId: host.exp.exponent
+name: Settings shows About and version
+---
+- runFlow: subflows/open-app.yaml # fresh app inside Expo Go
+
+# Right after a fresh load the first tap can land before the app is ready: retry it.
+- tapOn:
+    text: 'Settings'
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible: 'Request timeout'
+    timeout: 10000
+- assertVisible: 'About'
+- assertVisible: 'Pocket API 1\.0\.0.*' # version read from app.json
+- assertVisible: 'Source code on GitHub'
+- takeScreenshot: settings-about

@@ -1,11 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Chip } from '@/components/ui/Chip';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { TIMEOUT_OPTIONS_MS, useSettingsStore } from '@/store/settingsStore';
 import { colors, fontSize, spacing } from '@/theme/tokens';
+
+const SOURCE_URL = 'https://github.com/Agam00/Pocket-API';
+// Read from app.json at runtime, so the screen never shows a stale hard-coded version.
+const APP_VERSION = Constants.expoConfig?.version ?? '?';
 
 export default function SettingsScreen() {
   const timeoutMs = useSettingsStore((state) => state.timeoutMs);
@@ -44,7 +49,27 @@ export default function SettingsScreen() {
         <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
       </Pressable>
 
-      <Text style={styles.more}>Theme and app lock come in later phases.</Text>
+      <View style={styles.section}>
+        <Text style={styles.label}>About</Text>
+        <Text style={styles.help}>
+          Pocket API {APP_VERSION}: a lightweight API client for your phone. Your requests, history
+          and environments stay on this device; secrets are encrypted.
+        </Text>
+      </View>
+
+      <Pressable
+        onPress={() => Linking.openURL(SOURCE_URL)}
+        accessibilityRole="link"
+        accessibilityLabel="Source code on GitHub"
+        style={({ pressed }) => [styles.linkRow, pressed && styles.pressed]}
+      >
+        <Ionicons name="logo-github" size={22} color={colors.primary} />
+        <View style={styles.linkText}>
+          <Text style={styles.label}>Source code</Text>
+          <Text style={styles.help}>github.com/Agam00/Pocket-API</Text>
+        </View>
+        <Ionicons name="open-outline" size={18} color={colors.textMuted} />
+      </Pressable>
     </ScrollView>
   );
 }
@@ -59,5 +84,4 @@ const styles = StyleSheet.create({
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   linkText: { flex: 1, gap: 2 },
   pressed: { opacity: 0.6 },
-  more: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'center' },
 });

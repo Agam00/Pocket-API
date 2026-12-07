@@ -57,6 +57,8 @@
   - [6.1 cURL import & export](#61-curl-import--export)
   - [6.2 Search in History and Collections](#62-search-in-history-and-collections)
   - [6.3 Checks (assertions) + E2E tests with Maestro](#63-checks-assertions--e2e-tests-with-maestro)
+- [Phase 7 — Polish & Release](#phase-7--polish--release)
+  - [7.1 App identity: icon, splash, app ID, health check](#71-app-identity-icon-splash-app-id-health-check)
 
 ---
 
@@ -4349,6 +4351,107 @@ Fail. `Number("fast")` is NaN, and we never guess, so a non-number comparison fa
 <summary><b>4. Your E2E test fails with "Request is not visible". What do you do first?</b></summary>
 
 Open the failure screenshot. Then decide if the app, the test, or the environment is at fault. For us: a leftover keyboard (test → `stopApp`), and once, the phone was showing Settings (environment).
+
+</details>
+
+---
+
+# Phase 7 — Polish & Release
+
+## 7.1 App identity: icon, splash, app ID, health check
+
+**Goal:** make it look and behave like a real app before it goes to the Play Store.
+
+**What we did**
+
+- **App name** "Pocket API" (was "pocket-api") and a permanent **Android app ID** `com.agam00.pocketapi`.
+- Our own **icon**: a white `< >` with an orange `/` on blue, drawn with code (no fonts or stock art).
+- A matching **adaptive icon** (foreground + background colour + monochrome) and **splash screen**.
+- Settings: replaced "coming in later phases" with an **About** section (version from `app.json` + GitHub link).
+- `userInterfaceStyle: "light"`: the app only has a light theme so far, so don't let the system pretend otherwise.
+- **expo-doctor**: fixed 12 outdated packages → 20/20 checks pass.
+- A third Maestro flow: `settings-about.yaml`.
+
+---
+
+### Idea 1 — The app ID is forever
+
+`android.package` (e.g. `com.agam00.pocketapi`) is how Google Play and Android identify the app. **It can never change after the first upload.** A new ID = a brand-new app with no reviews, no installs, no updates for existing users. It's written in reverse-domain style (`com.<you>.<app>`) so it's unique worldwide.
+
+Related numbers in `app.json`:
+
+| Key                       | Who sees it            | Rule                                      |
+| ------------------------- | ---------------------- | ----------------------------------------- |
+| `version` ("1.0.0")       | Users ("version name") | Any text; use semantic versioning         |
+| `android.versionCode` (1) | Play Store only        | Integer, **must go up** with every upload |
+
+### Idea 2 — App icons on Android: one icon, many shapes
+
+Different phones crop icons into circles, squircles, teardrops… Android solves this with **adaptive icons**: two layers the system combines and masks.
+
+| Layer                 | Our file / value                                   | Rule                                                                          |
+| --------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Background            | `backgroundColor: "#208AEF"`                       | Fills the whole shape                                                         |
+| Foreground            | `android-icon-foreground.png` (1024², transparent) | Keep the drawing inside the central **safe zone** (~66%), or it gets cut off  |
+| Monochrome            | `android-icon-monochrome.png`                      | One colour only; Android 13+ tints it to match the wallpaper ("themed icons") |
+| Legacy / iOS / stores | `icon.png` (1024², **no transparency**)            | Full square; the OS rounds the corners                                        |
+
+We checked the result by rendering a **circle-cropped preview** before using it. The first draft had bulgy line ends (a drawing bug: diagonal lines came out thinner than asked) and an orange dot touching the `>`. Always look at a preview at real size.
+
+### Idea 3 — Splash screen
+
+The splash is shown **while the JavaScript loads**. It's configured with the `expo-splash-screen` **config plugin** in `app.json` (`image`, `imageWidth`, `backgroundColor`, optional `dark`). Important: **Expo Go can't show your real splash or icon.** You only see them in a real build (next step: EAS).
+
+### Idea 4 — Config plugins and CNG
+
+Plugins like `expo-splash-screen` don't run in the app. They run **at build time** and write the native Android/iOS files for you (Continuous Native Generation, 0.5). That's why we never edit `android/` by hand: change `app.json`, rebuild.
+
+### Idea 5 — Read values instead of copying them
+
+```ts
+const APP_VERSION = Constants.expoConfig?.version ?? '?'; // from app.json
+```
+
+Hard-coding "1.0.0" in the screen would silently go stale at the next release. **One source of truth** (the same idea as the Send code being reused by cURL export).
+
+### Idea 6 — expo-doctor and patch updates
+
+`npx expo-doctor` checks the project for known problems. It found 12 packages a few **patch versions** behind (e.g. `58.0.30 → 58.0.34`): bug fixes inside the same SDK. `npx expo install --fix` updates them to the versions Expo tested together. Run doctor before every release build.
+
+**Lesson learned the hard way:** we updated packages **while `npx expo start` was running**, and the app showed "Something went wrong". The code was fine (`expo export` worked); the dev server was stale. **After changing dependencies, restart the dev server with `npx expo start -c`** (clear cache).
+
+### Idea 7 — E2E: two more environment lessons
+
+- The phone **fell asleep** → black screenshot. Fix: Developer options → **Stay awake** + charger during test runs.
+- A tap right after a fresh load did nothing → `retryTapIfNoChange: true` + `extendedWaitUntil` instead of an instant assert. **Wait for conditions; don't assume timing.**
+
+### Self-check
+
+<details>
+<summary><b>1. You uploaded with <code>com.agam00.pocketapi</code>. Can you rename it to <code>com.agam.pocket</code> later?</b></summary>
+
+No. A different package name is a different app on Google Play. You can change the display name freely, but not the ID.
+
+</details>
+
+<details>
+<summary><b>2. Why must the adaptive icon's foreground stay inside the centre?</b></summary>
+
+Launchers crop the icon into different shapes (circle, squircle…). Only the central safe zone is guaranteed to be visible.
+
+</details>
+
+<details>
+<summary><b>3. You changed the splash colour but Expo Go still shows the old screen. Bug?</b></summary>
+
+No. Expo Go can't show your splash or icon. They're baked in at build time by the config plugin, so you see them only in a real build.
+
+</details>
+
+<details>
+<summary><b>4. After <code>npx expo install --fix</code> the app shows "Something went wrong". First thing to try?</b></summary>
+
+Restart the dev server with a clean cache: `npx expo start -c`. If `npx expo export` succeeds, the code itself is fine.
 
 </details>
 
