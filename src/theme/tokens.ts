@@ -1,6 +1,6 @@
 // Design tokens: named values for colors, spacing, corner radius and text sizes.
 // Components use these instead of raw numbers and hex codes, so the look can change in one place.
-// Light colors only for now; dark mode comes in Phase 5.
+// Light colors only for now (dark mode: see docs/learning-plan.md, feature F1).
 
 export const colors = {
   primary: '#208AEF',
