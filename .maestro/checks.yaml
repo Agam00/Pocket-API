@@ -1,0 +1,56 @@
+# Adds checks to a request, sends it, and verifies the ✅/❌ results.
+# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
+appId: host.exp.exponent
+name: Checks pass and fail with a reason
+---
+- runFlow: subflows/open-app.yaml # fresh app inside Expo Go
+
+# Clean request
+- tapOn: 'Request'
+- tapOn: 'New request'
+- runFlow:
+    when:
+      visible: 'Start a new request?'
+    commands:
+      - tapOn: 'NEW REQUEST'
+
+- tapOn: 'Request URL'
+- inputText: 'https://jsonplaceholder.typicode.com/posts/1'
+- hideKeyboard
+
+# Two checks from the presets: "Status equals 200" and "JSON id exists".
+- tapOn: 'Checks'
+- tapOn: '+ Status is 200'
+- tapOn: '+ JSON field exists'
+- assertVisible: 'Checks \(2\)'
+
+# Both pass.
+- scrollUntilVisible:
+    element: 'Send GET request'
+    direction: UP
+- tapOn: 'Send GET request'
+- extendedWaitUntil:
+    visible: '2 of 2 checks passed'
+    timeout: 20000
+- takeScreenshot: checks-01-all-passed
+
+# Break the first check on purpose: expect 404 instead of 200.
+- scrollUntilVisible:
+    element: 'Check 1 expected value'
+    direction: UP
+- tapOn: 'Check 1 expected value'
+- eraseText: 10
+- inputText: '404'
+- hideKeyboard
+- scrollUntilVisible:
+    element: 'Send GET request'
+    direction: UP
+- tapOn: 'Send GET request'
+- extendedWaitUntil:
+    visible: '1 of 2 checks passed'
+    timeout: 20000
+
+# The Checks tab opens by itself and explains the failure.
+- assertVisible: 'Failed: Status equals 404, got 200'
+- assertVisible: 'Passed: JSON id exists'
+- takeScreenshot: checks-02-one-failed

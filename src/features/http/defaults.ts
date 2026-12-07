@@ -12,6 +12,7 @@ export const EMPTY_REQUEST: RequestConfig = {
   body: '',
   formFields: [],
   auth: NO_AUTH,
+  checks: [],
 };
 
 // Requests saved BEFORE a new field existed don't have it in their JSON (e.g. history from

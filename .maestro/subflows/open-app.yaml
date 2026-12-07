@@ -1,0 +1,42 @@
+# Shared start for every flow: a fresh Pocket API inside Expo Go.
+# (Kept in a subfolder so `maestro test .maestro` doesn't run it as a test on its own.)
+appId: host.exp.exponent
+---
+# Restart Expo Go so nothing is left over from a previous run (an open keyboard hides
+# the tab bar, a half-typed search...). launchApp also brings it to the front.
+- launchApp:
+    stopApp: true
+- openLink: ${EXPO_URL}
+
+# Sometimes (e.g. on Xiaomi) Expo Go stays on its Home screen and ignores the link.
+# Then tap our dev server in its list, exactly like a person would.
+- runFlow:
+    when:
+      visible: 'Development servers'
+    commands:
+      - tapOn: ${EXPO_URL}
+
+# Wait until our app OR Expo Go's "developer menu" intro sheet shows up.
+- extendedWaitUntil:
+    visible: 'Request|Continue'
+    timeout: 45000
+
+# Expo Go sometimes covers the app with a one-time "This is the developer menu" sheet.
+# Dismiss it like a user would. (Only exists in Expo Go, never in the real app.)
+- runFlow:
+    when:
+      visible: 'This is the developer menu.*'
+    commands:
+      - tapOn: 'Continue'
+      - waitForAnimationToEnd
+
+# ...and after that it may open the full developer menu (Reload / Go home). Close it with
+# the Back button, like a user would.
+- runFlow:
+    when:
+      visible: 'Go home'
+    commands:
+      - pressKey: back
+      - waitForAnimationToEnd
+
+- assertVisible: 'Request'

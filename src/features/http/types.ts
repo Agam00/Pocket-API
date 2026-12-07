@@ -1,4 +1,4 @@
-import type { Auth, BodyType, HttpMethod, KeyValue } from '@/types/http';
+import type { Auth, BodyType, Check, HttpMethod, KeyValue } from '@/types/http';
 
 // Everything the user typed on the Request screen, in one object.
 export type RequestConfig = {
@@ -10,6 +10,7 @@ export type RequestConfig = {
   body: string;
   formFields: KeyValue[];
   auth: Auth;
+  checks: Check[];
 };
 
 // What we show after a request finishes (any status, including 404 or 500).

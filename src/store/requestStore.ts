@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { EMPTY_REQUEST, normalizeRequest } from '@/features/http/defaults';
 import type { RequestConfig } from '@/features/http/types';
 import { paramsFromUrl, urlWithParams } from '@/features/http/urlParams';
-import type { Auth, BodyType, HttpMethod, KeyValue } from '@/types/http';
+import type { Auth, BodyType, Check, HttpMethod, KeyValue } from '@/types/http';
 
 // The request currently open in the Request tab.
 // It lives in a global store (not useState in the screen) so other screens can read it or
@@ -19,6 +19,7 @@ type RequestActions = {
   setFormFields: (rows: KeyValue[]) => void;
   // Partial: change one auth field (e.g. just the token) and keep the others.
   setAuth: (changes: Partial<Auth>) => void;
+  setChecks: (checks: Check[]) => void;
   loadRequest: (request: RequestConfig) => void;
   reset: () => void;
 };
@@ -39,6 +40,7 @@ export const useRequestStore = create<RequestState>()((set) => ({
   setBody: (body) => set({ body }),
   setFormFields: (formFields) => set({ formFields }),
   setAuth: (changes) => set((state) => ({ auth: { ...state.auth, ...changes } })),
+  setChecks: (checks) => set({ checks }),
 
   // normalizeRequest: older saved requests may miss newer fields (like auth).
   loadRequest: (request) => set(normalizeRequest(request)),
@@ -48,7 +50,7 @@ export const useRequestStore = create<RequestState>()((set) => ({
 // Read the request as plain data (no actions), e.g. right before sending.
 // getState() reads the store without subscribing, so it never causes a re-render.
 export function getRequestSnapshot(): RequestConfig {
-  const { method, url, params, headers, bodyType, body, formFields, auth } =
+  const { method, url, params, headers, bodyType, body, formFields, auth, checks } =
     useRequestStore.getState();
-  return { method, url, params, headers, bodyType, body, formFields, auth };
+  return { method, url, params, headers, bodyType, body, formFields, auth, checks };
 }

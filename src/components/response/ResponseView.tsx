@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
+import { summarize, type CheckResult } from '@/features/checks/runChecks';
 import { statusColor } from '@/features/http/statusColor';
 import type { HttpResponse, RequestError } from '@/features/http/types';
 import { colors, fontSize, radius, spacing } from '@/theme/tokens';
@@ -11,15 +12,16 @@ import { formatBytes, formatDuration } from '@/utils/format';
 // Very large bodies make <Text> slow, so we only show the start.
 const MAX_BODY_CHARS = 50_000;
 
-type ResponseTab = 'body' | 'headers';
+type ResponseTab = 'body' | 'headers' | 'checks';
 
 type ResponseViewProps = {
   loading: boolean;
   response: HttpResponse | null;
   error: RequestError | null;
+  checkResults?: CheckResult[];
 };
 
-export function ResponseView({ loading, response, error }: ResponseViewProps) {
+export function ResponseView({ loading, response, error, checkResults = [] }: ResponseViewProps) {
   if (loading) {
     return (
       <View style={styles.center}>
@@ -43,11 +45,26 @@ export function ResponseView({ loading, response, error }: ResponseViewProps) {
   }
 
   // `key` gives each response a fresh panel: tab and "Copied" state reset on every send.
-  return <ResponsePanel key={`${response.url}-${response.durationMs}`} response={response} />;
+  return (
+    <ResponsePanel
+      key={`${response.url}-${response.durationMs}`}
+      response={response}
+      checkResults={checkResults}
+    />
+  );
 }
 
-function ResponsePanel({ response }: { response: HttpResponse }) {
-  const [tab, setTab] = useState<ResponseTab>('body');
+function ResponsePanel({
+  response,
+  checkResults,
+}: {
+  response: HttpResponse;
+  checkResults: CheckResult[];
+}) {
+  const checks = summarize(checkResults);
+  const allPassed = checks.passed === checks.total;
+  // A failed check is the most important news: open the Checks tab straight away.
+  const [tab, setTab] = useState<ResponseTab>(checks.total > 0 && !allPassed ? 'checks' : 'body');
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -63,7 +80,13 @@ function ResponsePanel({ response }: { response: HttpResponse }) {
 
   // What the Copy button copies depends on the open tab.
   const copyText =
-    tab === 'body' ? body : headerEntries.map(([name, value]) => `${name}: ${value}`).join('\n');
+    tab === 'body'
+      ? body
+      : tab === 'headers'
+        ? headerEntries.map(([name, value]) => `${name}: ${value}`).join('\n')
+        : checkResults
+            .map((r) => `${r.passed ? '✅' : '❌'} ${r.label}${r.passed ? '' : ` (${r.actual})`}`)
+            .join('\n');
 
   async function handleCopy() {
     await Clipboard.setStringAsync(copyText);
@@ -82,13 +105,21 @@ function ResponsePanel({ response }: { response: HttpResponse }) {
         </View>
         <Text style={styles.muted}>{formatDuration(response.durationMs)}</Text>
         <Text style={styles.muted}>{formatBytes(response.sizeBytes)}</Text>
+        {checks.total > 0 && (
+          <Text
+            style={[styles.checkSummary, { color: allPassed ? colors.success : colors.danger }]}
+            accessibilityLabel={`${checks.passed} of ${checks.total} checks passed`}
+          >
+            {allPassed ? '✓' : '✗'} {checks.passed}/{checks.total}
+          </Text>
+        )}
         <View style={styles.spacer} />
         <Pressable
           onPress={handleCopy}
           disabled={copyText === ''}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel={tab === 'body' ? 'Copy response body' : 'Copy response headers'}
+          accessibilityLabel={`Copy response ${tab}`}
         >
           <Text style={[styles.copy, copyText === '' && styles.copyDisabled]}>
             {copied ? 'Copied ✓' : 'Copy'}
@@ -104,6 +135,9 @@ function ResponsePanel({ response }: { response: HttpResponse }) {
         options={[
           { value: 'body', label: 'Body' },
           { value: 'headers', label: `Headers (${headerEntries.length})` },
+          ...(checks.total > 0
+            ? [{ value: 'checks' as const, label: `Checks ${checks.passed}/${checks.total}` }]
+            : []),
         ]}
         value={tab}
         onChange={setTab}
@@ -137,6 +171,24 @@ function ResponsePanel({ response }: { response: HttpResponse }) {
             </View>
           ))
         ))}
+
+      {tab === 'checks' &&
+        checkResults.map((result) => (
+          <View
+            key={result.id}
+            style={styles.checkRow}
+            // accessible: read the row as ONE sentence ("Failed: Status equals 404, got 200")
+            // instead of three separate bits. Android ignores the label without it.
+            accessible
+            accessibilityLabel={`${result.passed ? 'Passed' : 'Failed'}: ${result.label}${result.passed ? '' : `, ${result.actual}`}`}
+          >
+            <Text style={styles.checkIcon}>{result.passed ? '✅' : '❌'}</Text>
+            <View style={styles.checkText}>
+              <Text style={styles.checkLabel}>{result.label}</Text>
+              {!result.passed && <Text style={styles.checkActual}>{result.actual}</Text>}
+            </View>
+          </View>
+        ))}
     </View>
   );
 }
@@ -169,6 +221,12 @@ function prettyBody(text: string, contentType: string): string {
 const monospace = Platform.select({ ios: 'Menlo', default: 'monospace' });
 
 const styles = StyleSheet.create({
+  checkSummary: { fontSize: fontSize.sm, fontWeight: '700' },
+  checkRow: { flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.xs },
+  checkIcon: { fontSize: fontSize.md },
+  checkText: { flex: 1, gap: 2 },
+  checkLabel: { color: colors.text, fontSize: fontSize.md },
+  checkActual: { color: colors.danger, fontSize: fontSize.sm },
   center: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.lg },
   muted: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'center' },
   card: {

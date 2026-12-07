@@ -55,3 +55,40 @@ export const NO_AUTH: Auth = {
   keyValue: '',
   keyIn: 'header',
 };
+
+// Checks (assertions): rules verified against every response, shown as ✅/❌.
+//   Status equals 200 · Time less than 1000 (ms) · Header content-type contains json
+//   Body contains "ok" · JSON user.id exists
+export const CHECK_TARGETS = ['status', 'time', 'header', 'body', 'json'] as const;
+export type CheckTarget = (typeof CHECK_TARGETS)[number];
+
+export const CHECK_OPERATORS = [
+  'equals',
+  'not-equals',
+  'contains',
+  'less-than',
+  'greater-than',
+  'exists',
+] as const;
+export type CheckOperator = (typeof CHECK_OPERATORS)[number];
+
+export type Check = {
+  id: string;
+  enabled: boolean;
+  target: CheckTarget;
+  property: string; // header name (header) or path like "data.items[0].id" (json)
+  operator: CheckOperator;
+  expected: string; // always typed as text; converted when compared
+};
+
+export function createCheck(changes: Partial<Omit<Check, 'id'>> = {}): Check {
+  return {
+    id: createId(),
+    enabled: true,
+    target: 'status',
+    property: '',
+    operator: 'equals',
+    expected: '200',
+    ...changes,
+  };
+}

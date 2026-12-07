@@ -44,3 +44,6 @@ example
 
 # private notes (career plan), never commit
 docs/career-plan.md
+
+# Maestro E2E test output (screenshots, logs)
+.maestro/output/
