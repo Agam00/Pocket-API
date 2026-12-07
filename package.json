@@ -57,7 +57,7 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "test:watch": "jest --watchAll",
-    "e2e": "maestro test .maestro --test-output-dir .maestro/output"
+    "e2e": "maestro test .maestro --no-reinstall-driver --test-output-dir .maestro/output"
   },
   "private": true,
   "jest": {

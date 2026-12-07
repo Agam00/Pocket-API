@@ -4289,13 +4289,19 @@ Maestro (PC) → adb over Wi-Fi (Wireless debugging) → helper app on the phone
 
 **Problems we hit, and the lessons:**
 
-| Problem                                           | Lesson                                                                                                            |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Pairing failed                                    | Wireless debugging uses **two ports** (pair vs connect). `adb mdns services` lists both                           |
-| `INSTALL_FAILED_USER_RESTRICTED`, `INJECT_EVENTS` | Xiaomi needs **Install via USB** + **USB debugging (Security settings)**. Phone vendors add their own locks       |
-| 2nd run failed: keyboard hid the tab bar          | **Test isolation:** each flow starts with `stopApp` + `openLink`, never from the last flow's leftovers            |
-| A result row couldn't be found                    | A real **accessibility bug**: the row needed `accessible` so it's read as one sentence. Fix the app, not the test |
-| Run failed while the phone was in Settings        | E2E tests need the device to themselves. Flaky ≠ broken: read the failure screenshot first                        |
+| Problem                                                                           | Lesson                                                                                                            |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Pairing failed                                                                    | Wireless debugging uses **two ports** (pair vs connect). `adb mdns services` lists both                           |
+| `INSTALL_FAILED_USER_RESTRICTED`, `INJECT_EVENTS`                                 | Xiaomi needs **Install via USB** + **USB debugging (Security settings)**. Phone vendors add their own locks       |
+| 2nd run failed: keyboard hid the tab bar                                          | **Test isolation:** each flow starts with `stopApp` + `openLink`, never from the last flow's leftovers            |
+| A result row couldn't be found                                                    | A real **accessibility bug**: the row needed `accessible` so it's read as one sentence. Fix the app, not the test |
+| Run failed while the phone was in Settings                                        | E2E tests need the device to themselves. Flaky ≠ broken: read the failure screenshot first                        |
+| Xiaomi asked "Install?" before every run                                          | `--no-reinstall-driver` (in `npm run e2e`) keeps Maestro's helper app installed                                   |
+| Expo Go ignored the link and stayed on its Home screen                            | Shared start sub-flow: if "Development servers" is visible, tap our server, like a person would                   |
+| Expo Go's "This is the developer menu → Continue" sheet, then the dev menu itself | Dismiss both in the sub-flow (`Continue`, then Back). Expo Go only, never in the real app                         |
+| It passed once: done?                                                             | Run it **twice in a row**. One green run of a once-flaky test proves little                                       |
+
+**Shared start (`.maestro/subflows/open-app.yaml`):** every flow begins with `runFlow: subflows/open-app.yaml`. One place handles all of Expo Go's start-up surprises, so each test stays short (the **DRY** idea, for tests). It lives in a subfolder so Maestro doesn't run it as a test by itself.
 
 **Rule:** when a test fails, look at the screenshot and decide: is the **app** wrong, the **test** wrong, or the **environment** wrong? We had all three today.
 

@@ -3,11 +3,7 @@
 appId: host.exp.exponent
 name: Checks pass and fail with a reason
 ---
-- stopApp
-- openLink: ${EXPO_URL}
-- extendedWaitUntil:
-    visible: 'Request'
-    timeout: 30000
+- runFlow: subflows/open-app.yaml # fresh app inside Expo Go
 
 # Clean request
 - tapOn: 'Request'

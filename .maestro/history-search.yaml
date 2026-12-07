@@ -3,14 +3,7 @@
 appId: host.exp.exponent # Expo Go (our app runs inside it during development)
 name: Send a request and find it in History
 ---
-# Start clean: close Expo Go, so nothing is left over from a previous run (an open keyboard
-# hides the tab bar, a half-typed search...). Then open Pocket API inside Expo Go.
-# The dev server must be running: npx expo start
-- stopApp
-- openLink: ${EXPO_URL}
-- extendedWaitUntil:
-    visible: 'Request'
-    timeout: 30000
+- runFlow: subflows/open-app.yaml # fresh app inside Expo Go
 
 # Start from a clean request.
 - tapOn: 'Request'
