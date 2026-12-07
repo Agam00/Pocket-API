@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { AuthPanel } from '@/components/request/AuthPanel';
+import { ChecksPanel } from '@/components/request/ChecksPanel';
 import { BodyEditor } from '@/components/request/BodyEditor';
 import { KeyValueEditor } from '@/components/request/KeyValueEditor';
 import { Chip } from '@/components/ui/Chip';
@@ -15,13 +16,13 @@ import {
 import { useRequestStore } from '@/store/requestStore';
 import { fontSize, spacing } from '@/theme/tokens';
 
-type EditorTab = 'params' | 'headers' | 'body' | 'auth';
+type EditorTab = 'params' | 'headers' | 'body' | 'auth' | 'checks';
 
 function withCount(label: string, count: number): string {
   return count > 0 ? `${label} (${count})` : label;
 }
 
-// Params | Headers | Body | Auth tabs.
+// Params | Headers | Body | Auth | Checks tabs.
 export function RequestEditor() {
   // Which tab is open is UI state that only this component cares about → local useState.
   const [tab, setTab] = useState<EditorTab>('params');
@@ -31,6 +32,7 @@ export function RequestEditor() {
   const paramCount = useRequestStore((state) => activeRows(state.params).length);
   const headerCount = useRequestStore((state) => activeRows(state.headers).length);
   const authType = useRequestStore((state) => state.auth.type);
+  const checkCount = useRequestStore((state) => state.checks.filter((c) => c.enabled).length);
 
   return (
     <>
@@ -40,6 +42,7 @@ export function RequestEditor() {
           { value: 'headers', label: withCount('Headers', headerCount) },
           { value: 'body', label: 'Body' },
           { value: 'auth', label: authType === 'none' ? 'Auth' : 'Auth ✓' },
+          { value: 'checks', label: withCount('Checks', checkCount) },
         ]}
         value={tab}
         onChange={setTab}
@@ -49,6 +52,7 @@ export function RequestEditor() {
       {tab === 'headers' && <HeadersPanel />}
       {tab === 'body' && <BodyPanel />}
       {tab === 'auth' && <AuthPanel />}
+      {tab === 'checks' && <ChecksPanel />}
     </>
   );
 }

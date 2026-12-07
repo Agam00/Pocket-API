@@ -18,6 +18,7 @@ export function makeConfig(overrides: Partial<RequestConfig> = {}): RequestConfi
     body: '',
     formFields: [],
     auth: NO_AUTH,
+    checks: [],
     ...overrides,
   };
 }

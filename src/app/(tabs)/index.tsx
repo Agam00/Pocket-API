@@ -19,6 +19,7 @@ import { RequestBar } from '@/components/request/RequestBar';
 import { RequestEditor } from '@/components/request/RequestEditor';
 import { SaveRequestDialog } from '@/components/request/SaveRequestDialog';
 import { ResponseView } from '@/components/response/ResponseView';
+import { resolveChecks, runChecks, type CheckResult } from '@/features/checks/runChecks';
 import { toCurl } from '@/features/curl/toCurl';
 import { findVariables } from '@/features/environments/variables';
 import { addHistory, shouldSaveToHistory } from '@/features/history/historyRepo';
@@ -36,6 +37,8 @@ export default function RequestScreen() {
   const responseY = useRef(0); // where the "Response" title sits inside the scroll content
   const navigation = useNavigation();
   const [saveOpen, setSaveOpen] = useState(false);
+  // Results of the checks for the LAST response (they belong to that Send, not to later edits).
+  const [checkResults, setCheckResults] = useState<CheckResult[]>([]);
 
   // "New request": clear the editor and the last response. Asks first only if there's
   // something to lose (sent requests are safe in History anyway).
@@ -45,6 +48,7 @@ export default function RequestScreen() {
     function startNewRequest() {
       useRequestStore.getState().reset();
       reset();
+      setCheckResults([]);
       scrollRef.current?.scrollTo({ y: 0, animated: true });
     }
     const { url, body } = useRequestStore.getState();
@@ -116,10 +120,17 @@ export default function RequestScreen() {
     // Read the latest values at the moment of sending. getState() doesn't subscribe,
     // so this screen doesn't re-render on every keystroke.
     const request = getRequestSnapshot();
+    const variables = useEnvironmentStore.getState().variables; // fills in {{baseUrl}}, {{token}}...
+    setCheckResults([]);
     const outcome = await send(request, {
       timeoutMs: useSettingsStore.getState().timeoutMs,
-      variables: useEnvironmentStore.getState().variables, // fills in {{baseUrl}}, {{token}}...
+      variables,
     });
+
+    // Judge the response with the checks as they were when Send was tapped.
+    if (outcome && 'response' in outcome) {
+      setCheckResults(runChecks(resolveChecks(request.checks, variables), outcome.response));
+    }
 
     // Bring the result into view instead of making the user scroll down to find it.
     if (outcome) scrollRef.current?.scrollTo({ y: responseY.current, animated: true });
@@ -160,7 +171,12 @@ export default function RequestScreen() {
         >
           Response
         </Text>
-        <ResponseView loading={loading} response={response} error={error} />
+        <ResponseView
+          loading={loading}
+          response={response}
+          error={error}
+          checkResults={checkResults}
+        />
       </ScrollView>
 
       {saveOpen && (

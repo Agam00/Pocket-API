@@ -52,6 +52,7 @@
   - [5.2 Auth tab + encrypted secrets](#52-auth-tab--encrypted-secrets)
   - [6.1 cURL import & export](#61-curl-import--export)
   - [6.2 Search in History and Collections](#62-search-in-history-and-collections)
+  - [6.3 Checks (assertions) + E2E tests with Maestro](#63-checks-assertions--e2e-tests-with-maestro)
 
 ---
 
@@ -4162,6 +4163,182 @@ It's derived from `entries` + `query` + `filter`. Storing it would create a seco
 <summary><b>4. You type "us", pause, then "users". What stops the "us" results from replacing the "users" results?</b></summary>
 
 The effect cleanup sets `active = false` for the "us" query when the input changes, so its late result is ignored.
+
+</details>
+
+---
+
+## 6.3 Checks (assertions) + E2E tests with Maestro
+
+**Goal:** stop _reading_ every response to see if it's right. Write the rule once, and the app tells you ✅ or ❌ after every Send. Then, test the app itself on a real phone automatically.
+
+**What we built**
+
+- A **Checks** tab in the request editor, with one-tap presets: _Status is 200_, _Time < 1 s_, _JSON field exists_, _Body contains_.
+- Five targets: **Status**, **Time (ms)**, **Header**, **Body**, **JSON path** (`data.items[0].id`).
+- Operators per target: equals, not equals, contains, <, >, exists.
+- The response shows **✓ 2/2** (green) or **✗ 1/2** (red), and a **Checks** tab with the reason for each failure ("got 404"). It **opens by itself when something fails**.
+- `{{variables}}` work in checks too.
+- **Maestro E2E tests** in `.maestro/`, run on the real phone over Wi-Fi with `npm run e2e`.
+
+| File                                     | Job                                                    |
+| ---------------------------------------- | ------------------------------------------------------ |
+| `src/types/http.ts`                      | `Check` type, `createCheck`                            |
+| `src/features/checks/runChecks.ts`       | Pure logic: JSON paths, comparing, describing, running |
+| `src/components/request/ChecksPanel.tsx` | The editor                                             |
+| `ResponseView.tsx`                       | Summary + Checks tab                                   |
+| `.maestro/*.yaml`                        | End-to-end test flows                                  |
+
+---
+
+### Idea 1 — What an assertion is
+
+An **assertion** is a statement that must be true, checked by a machine. You already know it from Jest: `expect(status).toBe(200)`. Postman calls them "Tests". We call them **Checks** because it's friendlier.
+
+Anatomy of one check, with the same parts as any assertion library:
+
+```
+target      property          operator   expected
+JSON        data.items[0].id  equals     7
+  └─ what to look at ─┘       └─ how ─┘  └─ against what ─┘
+```
+
+Analogy: a checklist a pilot runs before take-off. You don't trust your eyes each time, you trust the list.
+
+### Idea 2 — Data, not code (why no JavaScript scripts)
+
+Postman lets you write JavaScript tests (`pm.expect(...)`). We chose **declarative rules** (data) instead:
+
+|             | Scripts (Postman)                 | Rules (ours)            |
+| ----------- | --------------------------------- | ----------------------- |
+| Power       | Anything                          | The common 90%          |
+| Safety      | Running user code needs a sandbox | Nothing to execute      |
+| On a phone  | Typing code is painful            | Tap chips, type a value |
+| Store/share | Code strings                      | Plain JSON              |
+
+A check is just an object, `{ target, property, operator, expected }`, saved inside the request JSON like headers are. That's also why old saved requests needed no migration (`normalizeRequest` from 5.2 fills `checks: []`).
+
+### Idea 3 — A tiny JSON path reader
+
+`"data.items[0].id"` → split into steps `['data', 'items', '0', 'id']` → walk into the object one step at a time:
+
+```ts
+export function parsePath(path: string): string[] {
+  const clean = path.trim().replace(/^\$\.?/, ''); // accept "$.data" too
+  return [...clean.matchAll(/[^.[\]]+/g)].map((m) => m[0]);
+}
+```
+
+- Each step uses `hasOwnProperty`, so `toString` or `constructor` are never "found" (same safety idea as variables in 5.1).
+- An array's own `length` **is** allowed: `items.length > 0` means "the list isn't empty". A failing test showed us this, and we made it a documented feature instead of a surprise.
+- `found: false` is different from `value: null`. `{"x": null}` → `x exists` ✅. Missing `x` → ❌.
+
+### Idea 4 — Comparing values typed as text
+
+Everything you type is a string ("200", "true", "7"). JSON values can be numbers, booleans, null, objects. Rule: **convert the actual value to text, then compare.**
+
+```ts
+asText(7) → "7"   asText(true) → "true"   asText(null) → "null"   asText({a:1}) → '{"a":1}'
+```
+
+- `<` / `>` convert both sides with `Number()`. If either isn't a number (`"fast"`), the check **fails** instead of guessing. `Number("")` is 0, so empty text is rejected explicitly.
+- `contains` on an **array** means "has this item" (`tags contains b`); on text it means substring.
+- Header names are compared **case-insensitively**, like HTTP itself.
+- The JSON body is parsed **once** for all JSON checks, not once per check.
+
+### Idea 5 — Results belong to the Send, not to the editor
+
+Checks run in `handleSend` with a **snapshot** of the request taken when Send was tapped:
+
+```ts
+if (outcome && 'response' in outcome) {
+  setCheckResults(runChecks(resolveChecks(request.checks, variables), outcome.response));
+}
+```
+
+If results were computed live from the editor, editing a check after Send would silently change the verdict for a response that was judged with different rules. **A test result must describe exactly what was tested.**
+
+UX detail: if anything failed, the response panel opens on the **Checks** tab. Bad news first.
+
+### Idea 6 — E2E testing with Maestro (on a real phone)
+
+| Test type                 | Checks                           | Speed           | Our example              |
+| ------------------------- | -------------------------------- | --------------- | ------------------------ |
+| **Unit** (Jest)           | One function                     | ms              | `runChecks`, `parseCurl` |
+| **Hook/component** (RNTL) | A hook or component in isolation | ms              | `useDebouncedValue`      |
+| **End-to-end** (Maestro)  | The whole app, like a user       | seconds–minutes | Send → History search    |
+
+This is the **testing pyramid**: many fast unit tests at the bottom, a few slow E2E tests at the top that prove the pieces work together.
+
+A Maestro flow is YAML. It finds elements by their **visible text or accessibility label**, never by screen coordinates:
+
+```yaml
+- tapOn: 'Request URL' # our accessibilityLabel
+- inputText: 'https://jsonplaceholder.typicode.com/posts/1'
+- tapOn: 'Send GET request'
+- extendedWaitUntil:
+    visible: '2 of 2 checks passed' # waits up to 20 s for the network
+    timeout: 20000
+```
+
+**How it reaches the phone (no Android Studio):**
+
+```
+Maestro (PC) → adb over Wi-Fi (Wireless debugging) → helper app on the phone → taps & reads Expo Go
+```
+
+**Problems we hit, and the lessons:**
+
+| Problem                                           | Lesson                                                                                                            |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Pairing failed                                    | Wireless debugging uses **two ports** (pair vs connect). `adb mdns services` lists both                           |
+| `INSTALL_FAILED_USER_RESTRICTED`, `INJECT_EVENTS` | Xiaomi needs **Install via USB** + **USB debugging (Security settings)**. Phone vendors add their own locks       |
+| 2nd run failed: keyboard hid the tab bar          | **Test isolation:** each flow starts with `stopApp` + `openLink`, never from the last flow's leftovers            |
+| A result row couldn't be found                    | A real **accessibility bug**: the row needed `accessible` so it's read as one sentence. Fix the app, not the test |
+| Run failed while the phone was in Settings        | E2E tests need the device to themselves. Flaky ≠ broken: read the failure screenshot first                        |
+
+**Rule:** when a test fails, look at the screenshot and decide: is the **app** wrong, the **test** wrong, or the **environment** wrong? We had all three today.
+
+### Idea 7 — Accessibility labels serve two users
+
+`accessibilityLabel="Send GET request"` is read aloud by **TalkBack** for blind users, _and_ it's the stable handle tests use. Good accessibility makes apps more testable, and testing finds accessibility bugs (like the check row). On Android, a container's label is only exposed when the view is marked `accessible`, which also groups its children into one spoken item. Don't do that on a container with inputs inside, or those inputs become unreachable (that's why the editor card has no label).
+
+Tests now: **228** unit/hook tests + **2** E2E flows.
+
+### 🎤 Interview-ready
+
+- **"What's an assertion?"** A machine-checked statement about a result: target, operator, expected value. A good failure message shows the actual value ("expected 200, got 404").
+- **"Unit vs E2E tests?"** Unit tests are fast, isolated and many; they pinpoint bugs. E2E tests are slow, realistic and few; they prove the pieces work together. That's the pyramid.
+- **"How do you keep E2E tests from being flaky?"** Start every test from a known state. Select by text or accessibility label, not coordinates. Wait for conditions instead of fixed sleeps. Read failure artifacts before changing anything.
+- **"Why declarative rules instead of scripts?"** Safer (no code execution), easier on mobile, and serializable. They cover the common cases.
+
+### Self-check
+
+<details>
+<summary><b>1. The body is <code>{"x": null}</code>. Do "JSON x exists" and "JSON y exists" pass?</b></summary>
+
+`x exists` passes (the key is there, its value is null). `y exists` fails (the key is missing).
+
+</details>
+
+<details>
+<summary><b>2. Why are check results computed in <code>handleSend</code> and stored, instead of computed from the editor during render?</b></summary>
+
+So the verdict always matches the rules the response was actually judged with. Editing a check after Send must not rewrite the past result.
+
+</details>
+
+<details>
+<summary><b>3. "Time &lt; fast": pass or fail, and why?</b></summary>
+
+Fail. `Number("fast")` is NaN, and we never guess, so a non-number comparison fails.
+
+</details>
+
+<details>
+<summary><b>4. Your E2E test fails with "Request is not visible". What do you do first?</b></summary>
+
+Open the failure screenshot. Then decide if the app, the test, or the environment is at fault. For us: a leftover keyboard (test → `stopApp`), and once, the phone was showing Settings (environment).
 
 </details>
 

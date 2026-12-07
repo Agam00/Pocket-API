@@ -29,7 +29,14 @@ export function SegmentedTabs<T extends string>({
             accessibilityState={{ selected }}
             style={[styles.segment, selected && styles.segmentSelected]}
           >
-            <Text style={[styles.text, selected && styles.textSelected]}>{option.label}</Text>
+            <Text
+              style={[styles.text, selected && styles.textSelected]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
+            >
+              {option.label}
+            </Text>
           </Pressable>
         );
       })}
@@ -50,6 +57,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     borderRadius: radius.sm,
     alignItems: 'center',
+    paddingHorizontal: 2,
   },
   segmentSelected: { backgroundColor: colors.background },
   text: { fontSize: fontSize.sm, fontWeight: '600', color: colors.textMuted },
