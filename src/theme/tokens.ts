@@ -12,6 +12,7 @@ export const colors = {
   textMuted: '#667085',
   textOnPrimary: '#FFFFFF',
   danger: '#D92D20',
+  success: '#079455',
 } as const;
 
 export const spacing = {

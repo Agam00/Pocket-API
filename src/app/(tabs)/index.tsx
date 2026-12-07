@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNavigation } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
+import * as Clipboard from 'expo-clipboard';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -18,6 +19,8 @@ import { RequestBar } from '@/components/request/RequestBar';
 import { RequestEditor } from '@/components/request/RequestEditor';
 import { SaveRequestDialog } from '@/components/request/SaveRequestDialog';
 import { ResponseView } from '@/components/response/ResponseView';
+import { toCurl } from '@/features/curl/toCurl';
+import { findVariables } from '@/features/environments/variables';
 import { addHistory, shouldSaveToHistory } from '@/features/history/historyRepo';
 import { useSendRequest } from '@/features/http/useSendRequest';
 import { getRequestSnapshot, useRequestStore } from '@/store/requestStore';
@@ -52,7 +55,29 @@ export default function RequestScreen() {
     ]);
   }, [reset]);
 
-  // Put "New" and "Save" buttons in this tab's header (top right).
+  // "Copy as cURL": paste it in a terminal, a bug report or a chat.
+  // If the request uses {{variables}}, ask: keep them (to share) or fill in values (to run)?
+  const copyAsCurl = useCallback(() => {
+    const request = getRequestSnapshot();
+    async function copy(withValues: boolean) {
+      const variables = withValues ? useEnvironmentStore.getState().variables : undefined;
+      await Clipboard.setStringAsync(toCurl(request, { variables }));
+      Alert.alert('Copied as cURL', withValues ? 'Variables were filled in.' : undefined);
+    }
+    if (request.url.trim() === '') {
+      return Alert.alert('Nothing to copy', 'Type a URL first.');
+    }
+    const usesVariables = findVariables(JSON.stringify(request)).length > 0;
+    if (!usesVariables) return void copy(true);
+    Alert.alert('Copy as cURL', 'This request uses {{variables}}.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Keep {{variables}}', onPress: () => void copy(false) },
+      // Note: this includes secret values in the copied text.
+      { text: 'Fill in values', onPress: () => void copy(true) },
+    ]);
+  }, []);
+
+  // Put "New", "Copy as cURL" and "Save" buttons in this tab's header (top right).
   // useLayoutEffect runs before the screen is painted, so the buttons never "pop in".
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -67,6 +92,14 @@ export default function RequestScreen() {
             <Ionicons name="add-circle-outline" size={24} color={colors.primary} />
           </Pressable>
           <Pressable
+            onPress={copyAsCurl}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Copy request as cURL"
+          >
+            <Ionicons name="terminal-outline" size={22} color={colors.primary} />
+          </Pressable>
+          <Pressable
             onPress={() => setSaveOpen(true)}
             hitSlop={8}
             accessibilityRole="button"
@@ -77,7 +110,7 @@ export default function RequestScreen() {
         </View>
       ),
     });
-  }, [navigation, confirmNewRequest]);
+  }, [navigation, confirmNewRequest, copyAsCurl]);
 
   async function handleSend() {
     // Read the latest values at the moment of sending. getState() doesn't subscribe,

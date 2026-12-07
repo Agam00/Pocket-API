@@ -50,6 +50,7 @@
 - [Phase 5 — Environments, Auth & Security](#phase-5--environments-auth--security)
   - [5.1 Environments and `{{variables}}`](#51-environments-and-variables)
   - [5.2 Auth tab + encrypted secrets](#52-auth-tab--encrypted-secrets)
+  - [6.1 cURL import & export](#61-curl-import--export)
 
 ---
 
@@ -3820,6 +3821,153 @@ Only `Authorization: Bearer new`. The Auth tab wins (case-insensitive match), an
 <summary><b>4. Why does an old History item (from before Auth existed) still open fine?</b></summary>
 
 `parseStoredRequest` → `normalizeRequest` fills the missing `auth` with `NO_AUTH` when reading.
+
+</details>
+
+---
+
+## 6.1 cURL import & export
+
+**Goal:** never retype a request that already exists somewhere. API docs, browser DevTools, Postman and teammates all share requests as **curl commands**.
+
+**What we built**
+
+- **Import:** paste a `curl …` command into the URL field, or tap the **Paste** key. Method, URL, params, headers, body and auth all fill in, and the screen shows "✓ Imported from cURL".
+- **Export:** the new **>_** button in the header is **Copy as cURL**. If the request uses `{{variables}}`, you choose **Keep {{variables}}** (to share) or **Fill in values** (to run it).
+- Anything that can't be imported (file uploads, `-F` multipart) shows a **note** instead of failing silently.
+
+| File                                  | Job                                                             |
+| ------------------------------------- | --------------------------------------------------------------- |
+| `src/features/curl/tokenize.ts`       | Split a shell command into words (quotes, escapes, line breaks) |
+| `src/features/curl/parseCurl.ts`      | Words → `RequestConfig` (+ warnings)                            |
+| `src/features/curl/toCurl.ts`         | `RequestConfig` → curl command                                  |
+| `RequestBar.tsx` / `(tabs)/index.tsx` | Paste detection, Copy button                                    |
+
+---
+
+### Idea 1 — What curl is
+
+`curl` is a command-line program that sends one HTTP request. It is the **universal language** for describing a request:
+
+```bash
+curl -X POST 'https://api.dev/users' \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Ana"}'
+```
+
+| Flag                                  | Meaning                               | Becomes in our app      |
+| ------------------------------------- | ------------------------------------- | ----------------------- |
+| `-X POST` / `--request`               | Method                                | Method chip             |
+| `-H 'Name: value'`                    | Header                                | Headers row             |
+| `-d` / `--data-raw` / `--data-binary` | Body                                  | Body tab                |
+| `--json '{…}'`                        | JSON body + JSON headers              | Body (json) + 2 headers |
+| `-u user:pass`                        | Basic auth                            | Auth tab → Basic        |
+| `-G`                                  | Put the `-d` data in the URL instead  | Params                  |
+| `-I` / `--head`                       | HEAD request                          | Method HEAD             |
+| `-A`, `-e`, `-b`                      | User-Agent, Referer, Cookie           | Headers                 |
+| `-s -L -k -v --compressed`            | Change how _the curl program_ behaves | Ignored                 |
+
+**curl's defaults** (it's easy to get these wrong):
+
+- No `-X` but there is `-d` → **POST**.
+- `-d` with no Content-Type → curl sends it as a **form** (`application/x-www-form-urlencoded`). We import it as form fields. If the text is valid JSON we pick JSON, because the user clearly meant it.
+- Several `-d` → joined with `&`.
+
+### Idea 2 — A parser in two stages: tokenizer → interpreter
+
+Analogy: reading a sentence. First you split it into **words** (tokenizer). Then you understand what the words **mean** (interpreter). Mixing both in one loop gets messy fast.
+
+```
+"curl -H 'Accept: json' https://x.dev"
+        │  tokenize (knows about quotes, nothing about curl)
+        ▼
+['curl', '-H', 'Accept: json', 'https://x.dev']
+        │  parseCurl (knows curl flags, nothing about quotes)
+        ▼
+{ method: 'GET', url: 'https://x.dev', headers: [Accept: json], … }
+```
+
+This is how compilers and SQL engines work too: **lexer → parser**. Each part is small and tested on its own.
+
+### Idea 3 — Shell quoting rules (the tokenizer)
+
+Why not `text.split(' ')`? Because `-H 'Accept: json'` has a space **inside** quotes. The rules we follow (same as bash):
+
+| Syntax                  | Meaning                            | Example → word                               |
+| ----------------------- | ---------------------------------- | -------------------------------------------- |
+| `'…'`                   | Everything literal                 | `'$HOME "x"'` → `$HOME "x"`                  |
+| `"…"`                   | Literal, except `\"` `\\` `\$`     | `"say \"hi\""` → `say "hi"`                  |
+| `$'…'`                  | Supports `\n` `\t` `\'`            | `$'a\nb'` → a, newline, b. Chrome uses this! |
+| `\x`                    | One escaped character              | `a\ b` → `a b`                               |
+| `\` + newline           | Line continues                     | Multi-line commands                          |
+| `^` / `` ` `` + newline | Same, for Windows cmd / PowerShell |                                              |
+
+The tokenizer is a **state machine**: one loop over the characters, and the current "mode" (outside, in single quotes, in double quotes…) decides what each character means. Unclosed quote? We throw a `CurlParseError` with a clear message instead of guessing.
+
+**Real-world gotchas we handle:**
+
+- **Smart quotes:** chat apps turn `'` into `’`, so we normalize first (same helper as 4.3).
+- **Pasting into a one-line input** may turn newlines into spaces, so `\ ` at the start of a word is also treated as a line continuation.
+- **Short flags:** `-XPOST` (value attached), `-sSL` (three flags in one word), `--request=PATCH` (`=` form).
+- **Flags we ignore but that take a value** (`-o file`, `-m 10`) must still **skip** their value. Otherwise `file` would be read as the URL!
+
+### Idea 4 — Export: build it exactly like Send does
+
+`toCurl` reuses the **same functions** as sending: `resolveRequest` → `applyAuth` → `buildUrl` → `buildRequestInit`. So the exported command equals what Send would send, including the default Content-Type and the Auth header. One source of truth means no "it works in the app but not in curl" bugs.
+
+**Quoting for the shell** (the reverse of the tokenizer):
+
+```ts
+export function shellQuote(word: string): string {
+  if (/^[\w@%+=:,./-]+$/.test(word)) return word; // safe as-is
+  return `'${word.replace(/'/g, `'\\''`)}'`;
+}
+```
+
+Inside `'…'` nothing is special except `'` itself. The trick `'\''` means: close the quote, add an escaped `'`, open the quote again. So `it's` → `'it'\''s'`.
+
+**Round-trip test:** `parseCurl(toCurl(request))` must give back the same request. This one test checks both directions at once, and it's a great testing pattern for any encoder/decoder pair (JSON, URL encoding, base64…).
+
+We also ran the exported commands with the **real curl** against httpbin.org: the `ä`/`ö` Basic auth, the quotes and `$HOME` in headers, and the form body all reached the server exactly right.
+
+### Idea 5 — Variables when exporting
+
+- **Keep `{{variables}}`:** safe to share (no secrets), but it won't run as-is.
+- **Fill in values:** runs immediately, but ⚠ **it includes secret values** in the clipboard.
+
+So we ask, and only when the request actually uses variables. A URL that still contains `{{…}}` skips URL validation, which would otherwise add `https://` and lowercase `{{baseUrl}}`.
+
+### Idea 6 — Detect intent from input
+
+No "Import" screen: if the text typed or pasted into the URL field starts with `curl `, we import it. One field, two behaviours, chosen by **what the user gave us**. Postman does the same. The check is strict (`/^\s*curl(\.exe)?\s/i`) so a URL like `https://curl.se` doesn't trigger it.
+
+### Self-check
+
+<details>
+<summary><b>1. <code>curl https://a.dev -d 'x=1'</code>: which method and body type?</b></summary>
+
+POST (data with no `-X`), form-urlencoded with field `x=1` (curl's default for `-d`).
+
+</details>
+
+<details>
+<summary><b>2. Why does the parser need to know that <code>-o</code> takes a value even though we ignore it?</b></summary>
+
+So it skips the value. Otherwise in `curl -o out.json https://a.dev` the word `out.json` would be taken as the URL.
+
+</details>
+
+<details>
+<summary><b>3. How do you put <code>it's</code> inside a single-quoted shell string?</b></summary>
+
+`'it'\''s'`: close the quote, add an escaped quote, reopen.
+
+</details>
+
+<details>
+<summary><b>4. Why reuse buildUrl/buildRequestInit in toCurl instead of writing the command directly from the fields?</b></summary>
+
+So the export matches exactly what Send sends (default Content-Type, Auth header, params encoding). One code path means the two can't drift apart.
 
 </details>
 

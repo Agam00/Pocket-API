@@ -5,7 +5,7 @@ import { normalizeSmartQuotes } from '@/features/typing/textHelpers';
 import { activeRows } from './activeRows';
 import { RequestError, type RequestConfig } from './types';
 
-const DEFAULT_CONTENT_TYPES: Record<Exclude<BodyType, 'none'>, string> = {
+export const DEFAULT_CONTENT_TYPES: Record<Exclude<BodyType, 'none'>, string> = {
   json: 'application/json',
   raw: 'text/plain',
   'form-urlencoded': 'application/x-www-form-urlencoded',

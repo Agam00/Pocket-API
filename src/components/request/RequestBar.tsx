@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Input } from '@/components/ui/Input';
 import { QuickKeys } from '@/components/ui/QuickKeys';
+import { isCurlCommand, parseCurl } from '@/features/curl/parseCurl';
 import { findVariables, maskSecrets, resolveText } from '@/features/environments/variables';
 import { listRecentUrls } from '@/features/history/historyRepo';
 import { applyUrlKey, looksLikeUrl, suggestUrls } from '@/features/typing/textHelpers';
@@ -34,6 +35,7 @@ export function RequestBar({ loading, onSend, onCancel }: RequestBarProps) {
   const url = useRequestStore((state) => state.url);
   const setMethod = useRequestStore((state) => state.setMethod);
   const setUrl = useRequestStore((state) => state.setUrl);
+  const [imported, setImported] = useState(false); // shows "Imported from cURL" once
 
   const db = useSQLiteContext();
   const [focused, setFocused] = useState(false);
@@ -58,14 +60,36 @@ export function RequestBar({ loading, onSend, onCancel }: RequestBarProps) {
       .catch(() => setRecentUrls([]));
   }
 
+  // Pasting a whole `curl ...` command fills in EVERYTHING: method, URL, headers, body, auth.
+  function importCurl(command: string) {
+    try {
+      const { request, warnings } = parseCurl(command);
+      useRequestStore.getState().loadRequest(request);
+      setImported(true);
+      if (warnings.length > 0) Alert.alert('Imported, with notes', warnings.join('\n\n'));
+    } catch (error) {
+      Alert.alert(
+        "Couldn't read this curl command",
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  }
+
+  function handleUrlChange(text: string) {
+    setImported(false);
+    if (isCurlCommand(text)) importCurl(text);
+    else setUrl(text);
+  }
+
   async function handleKey(key: string) {
     if (key !== PASTE) {
       cursor.apply((text, selection) => applyUrlKey(text, selection, key));
       return;
     }
     const clipboard = (await Clipboard.getStringAsync()).trim();
-    if (looksLikeUrl(clipboard)) setUrl(clipboard);
-    else Alert.alert('Nothing to paste', "Your clipboard doesn't contain a URL.");
+    if (isCurlCommand(clipboard)) importCurl(clipboard);
+    else if (looksLikeUrl(clipboard)) setUrl(clipboard);
+    else Alert.alert('Nothing to paste', "Your clipboard doesn't contain a URL or a curl command.");
   }
 
   return (
@@ -92,11 +116,11 @@ export function RequestBar({ loading, onSend, onCancel }: RequestBarProps) {
         <Input
           style={styles.urlInput}
           value={url}
-          onChangeText={setUrl}
+          onChangeText={handleUrlChange}
           {...cursor.inputProps}
           onFocus={handleFocus}
           onBlur={() => setFocused(false)}
-          placeholder="https://api.example.com/users"
+          placeholder="URL, or paste a curl command"
           keyboardType="url"
           returnKeyType="send"
           onSubmitEditing={() => {
@@ -115,6 +139,8 @@ export function RequestBar({ loading, onSend, onCancel }: RequestBarProps) {
           />
         )}
       </View>
+
+      {imported && <Text style={styles.success}>✓ Imported from cURL. Check the tabs below.</Text>}
 
       {preview &&
         (preview.missing.length > 0 ? (
@@ -170,5 +196,6 @@ const styles = StyleSheet.create({
   pressed: { backgroundColor: colors.surface },
   suggestionText: { color: colors.text, fontSize: fontSize.sm },
   preview: { color: colors.textMuted, fontSize: fontSize.sm },
+  success: { color: colors.success, fontSize: fontSize.sm },
   warning: { color: '#B54708', fontSize: fontSize.sm },
 });
