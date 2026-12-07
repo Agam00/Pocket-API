@@ -4624,6 +4624,11 @@ The Maestro flow (`.maestro/request-actions.yaml`) creates collections named wit
 
 **Environment lesson #N:** a floating video-call window covered the save button, so the test tapped the call. E2E tests need the screen to themselves.
 
+**Two more lessons from the real runs:**
+
+- **Pre-filled fields:** the "New collection name" field starts with "My requests", and the test typed _after_ it ("My requestsSource 153950"). Fix: `eraseText` before `inputText`. Always clear a field before typing in a test.
+- **Clean-up must survive failures:** that failed run stopped before its clean-up steps and left two junk collections on the phone. Fix: Maestro's `onFlowComplete` hook runs a clean-up sub-flow (`subflows/delete-test-collections.yaml`) **whether the test passed or failed**, and each step only runs if its collection exists. Same idea as `finally` in code or `afterEach` in Jest.
+
 Tests now: **251** (+13, all repo tests on a real database).
 
 ### Self-check
