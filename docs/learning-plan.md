@@ -138,6 +138,7 @@ The notes are a **diary**: early sections show the code as it was then. Here's w
 | 2.1: URL field has a placeholder URL                    | Now "URL, or paste a curl command" (cURL import)           | 6.1        |
 | Blueprint: Drizzle ORM                                  | We used **plain SQL** (`*Repo.ts` files), on purpose       | 4.1        |
 | `tokens.ts` / Settings: "dark mode in Phase 5"          | Not built yet (a Level 2 exercise below)                   | —          |
+| `toCurl` builds the request itself (6.1)                | Shares `prepareExport` with the other code generators      | 8.1        |
 | Settings has only the timeout                           | Also has the Environments link                             | 5.1        |
 | `useSendRequest().send` returns nothing                 | Returns `SendOutcome` (response or error)                  | 4.1        |
 
@@ -288,9 +289,48 @@ point and a great interview story ("I designed and built X").
 | F10 | **Import a Postman collection**              | Read Postman's v2.1 JSON                                                | Mapping a foreign format, unknown fields, warnings                     | ⭐⭐⭐⭐ |
 | F11 | **App lock**                                 | Fingerprint/face to open the app                                        | `expo-local-authentication`, app state                                 | ⭐⭐     |
 | F12 | **GraphQL mode**                             | Query + variables editor, sends POST JSON                               | GraphQL basics                                                         | ⭐⭐⭐   |
+| F13 | **Code generation**                          | Copy a request as JavaScript `fetch`, `axios` or Python `requests`      | Reusing the cURL export idea for other formats, string templates       | ⭐⭐     |
+| F14 | **Folders in collections**                   | Group requests inside a collection                                      | Migration (`parent_id`), tree data in SQL, nested lists                | ⭐⭐⭐   |
+| F15 | **Global variables**                         | Variables that work in every environment                                | Merging scopes (global → environment → secret), precedence rules       | ⭐⭐     |
+| F16 | **Save responses**                           | Keep the last response of a saved request, compare with the new one     | Storing big text safely (size limit), migration, a simple diff         | ⭐⭐⭐   |
+| F17 | **Response preview**                         | Show HTML pages and images instead of raw text                          | `react-native-webview`, `expo-image`, content types                    | ⭐⭐     |
+| F18 | **OAuth 2.0 (client credentials)**           | Get a token from a token URL automatically, then use it as Bearer       | OAuth basics, token expiry, reusing F5 (save token to a variable)      | ⭐⭐⭐   |
+| F19 | **WebSocket tester**                         | Connect, send messages, see incoming messages live                      | The built-in `WebSocket` API, connection states, a live message list   | ⭐⭐⭐   |
+| F20 | **OpenAPI / Swagger import**                 | Turn an API spec (JSON) into a collection                               | Reading a big spec format, mapping paths + methods + params            | ⭐⭐⭐⭐ |
+| F21 | **Cookies view**                             | Show cookies the server set (`Set-Cookie`), per site                    | Cookie format, how the phone's networking stores cookies               | ⭐⭐     |
 
 **Suggested order:** F1 → F2 → F6 → F5 → F4 → F7 → F8. (F6 teaches migrations, the most
 important "real app" skill. F5 + F7 are the best interview stories.)
+
+### Free roadmap (no servers, no paid services)
+
+**All features F1–F21 cost nothing:** they run fully on the phone and only use free
+libraries that also work in Expo Go (`expo-file-system`, `expo-sharing`,
+`expo-document-picker`, `expo-local-authentication`, `react-native-webview`, `expo-image`,
+the built-in `WebSocket`). Each release is a Play Store update and a LinkedIn post.
+
+| Version     | Theme            | Features                                                                                    | Effort          |
+| ----------- | ---------------- | ------------------------------------------------------------------------------------------- | --------------- |
+| **v1.1**    | Everyday comfort | F1 Dark mode · F2 Duplicate/rename/move · F3 Update in place · F13 Code generation          | ~1 week         |
+| **v1.2**    | Power user       | F5 Extract to variable · F15 Global variables · F6 Checks in History · F7 Collection runner | ~1–2 weeks      |
+| **v1.3**    | Bring your data  | F8 Export/import · F10 Postman import · F20 OpenAPI import                                  | ~1–2 weeks      |
+| **v1.4**    | Better responses | F4 JSON tree · F17 HTML/image preview · F16 Save + compare responses                        | ~1 week         |
+| **v1.5**    | More protocols   | F12 GraphQL · F19 WebSocket · F9 File upload · F18 OAuth client credentials                 | ~2 weeks        |
+| **anytime** | Small extras     | F11 App lock · F14 Folders · F21 Cookies view                                               | a few days each |
+
+**Not free (skip, or only with a backend you build yourself):**
+
+| Postman feature                       | Why it costs something                                                    |
+| ------------------------------------- | ------------------------------------------------------------------------- |
+| Cloud sync, team workspaces           | Needs a server + database + accounts (hosting costs, security work)       |
+| Mock servers, API monitors            | Need a server that runs 24/7                                              |
+| AI assistant                          | Paid AI API per request                                                   |
+| Full OAuth "authorization code" login | Free, but needs redirect setup per API, so not "easy" (do F18 first)      |
+| Proxy / traffic capture               | Needs system-level access, not possible in a normal app                   |
+| gRPC                                  | Needs native modules + `.proto` files, a big project (skipped on purpose) |
+
+> 💡 **Level 3 tie-in:** once you build your own backend (section 9), **cloud sync** becomes a
+> great system-design project: you'd design the API, the data model and conflict handling yourself.
 
 ### Example mini plan (F6: check results in History)
 
@@ -453,6 +493,9 @@ All the important questions from every phase, in one place. Answers are in the m
 
 - [ ] F1 Dark mode · [ ] F2 Duplicate/rename/move · [ ] F6 Checks in History · [ ] F5 Extract to variable
 - [ ] F4 JSON tree · [ ] F7 Collection runner · [ ] F8 Export/import
+- [ ] F3 Update in place · [ ] F9 File upload · [ ] F10 Postman import · [ ] F11 App lock · [ ] F12 GraphQL
+- [x] F13 Code generation · [ ] F14 Folders · [ ] F15 Global variables · [ ] F16 Save responses
+- [ ] F17 Response preview · [ ] F18 OAuth client credentials · [ ] F19 WebSocket · [ ] F20 OpenAPI · [ ] F21 Cookies
 
 **Level 3**
 

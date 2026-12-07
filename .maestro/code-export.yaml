@@ -1,0 +1,37 @@
+# "Copy as code": the dialog shows the request as cURL, Python and JS, and copies it.
+# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
+appId: host.exp.exponent
+name: Copy a request as code
+---
+- runFlow: subflows/open-app.yaml # fresh app inside Expo Go
+
+# A POST request
+- tapOn: 'Request'
+- tapOn: 'New request'
+- runFlow:
+    when:
+      visible: 'Start a new request?'
+    commands:
+      - tapOn: 'NEW REQUEST'
+- tapOn: 'Request URL'
+- inputText: 'https://jsonplaceholder.typicode.com/posts'
+- hideKeyboard
+- tapOn: 'POST'
+
+# Open the dialog: cURL is the default language.
+- tapOn: 'Copy request as code'
+- assertVisible: 'Copy as code'
+- assertVisible: '(?s)curl.*-X POST.*jsonplaceholder.*' # (?s): "." also matches new lines
+
+# Switch languages: the preview changes instantly.
+- tapOn: 'Python'
+- assertVisible: '(?s)import requests.*requests\.post\(.*'
+- tapOn: 'JS fetch'
+- assertVisible: '(?s).*method: "POST".*'
+- takeScreenshot: code-export-fetch
+
+# Copy it.
+- tapOn: 'Copy code'
+- assertVisible: 'Copied ✓'
+- tapOn: 'Close'
+- assertNotVisible: 'Copy as code'

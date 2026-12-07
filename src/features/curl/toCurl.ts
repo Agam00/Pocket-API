@@ -1,13 +1,9 @@
-import { findVariables, resolveRequest, type Variables } from '@/features/environments/variables';
-import { activeRows } from '@/features/http/activeRows';
-import { applyAuth } from '@/features/http/applyAuth';
-import { buildRequestInit, DEFAULT_CONTENT_TYPES } from '@/features/http/buildRequestInit';
-import { buildUrl } from '@/features/http/buildUrl';
+import { prepareExport, type ExportOptions } from '@/features/codegen/prepareExport';
 import type { RequestConfig } from '@/features/http/types';
-import { urlWithParams } from '@/features/http/urlParams';
 
-// The opposite direction: turn a request into a curl command you can paste in a terminal,
-// a bug report or a chat message. It builds the request exactly like Send does.
+// The opposite direction of parseCurl: turn a request into a curl command you can paste in a
+// terminal, a bug report or a chat message. prepareExport builds the request exactly like
+// Send does; this file only prints it in curl's syntax.
 
 // Wrap in single quotes unless the word is "safe". Inside single quotes nothing is special,
 // except ' itself, which becomes '\''  (close quote, escaped quote, open quote again).
@@ -16,52 +12,14 @@ export function shellQuote(word: string): string {
   return `'${word.replace(/'/g, `'\\''`)}'`;
 }
 
-export type CurlExportOptions = {
-  // Replace {{variables}} with their values (runnable) or keep the placeholders (shareable).
-  variables?: Variables;
-};
+export type CurlExportOptions = ExportOptions;
 
-export function toCurl(config: RequestConfig, { variables }: CurlExportOptions = {}): string {
-  // Unknown variables stay as {{name}}: an export should never fail.
-  const request = applyAuth(variables ? resolveRequest(config, variables).request : config);
-
-  // A URL that still has {{placeholders}} isn't a real URL yet, so don't validate it
-  // (validation would add https:// and lowercase "{{baseUrl}}"). Just add the params.
-  let url: string;
-  if (findVariables(request.url).length > 0) {
-    url = urlWithParams(request.url, request.params);
-  } else {
-    try {
-      url = buildUrl(request.url, request.params);
-    } catch {
-      url = request.url; // invalid URL: export it as typed
-    }
-  }
-
-  // Same headers and body as Send (including the default Content-Type).
-  let headers: Record<string, string>;
-  let body: string | undefined;
-  try {
-    const built = buildRequestInit(request);
-    headers = built.headers;
-    body = built.body;
-  } catch {
-    // Invalid JSON body: export what was typed, still labelled as JSON, so the server's
-    // error message (not a missing header) tells you what's wrong.
-    headers = Object.fromEntries(
-      activeRows(request.headers).map((row) => [row.key.trim(), row.value]),
-    );
-    const canHaveBody = request.method !== 'GET' && request.method !== 'HEAD';
-    body = canHaveBody && request.body ? request.body : undefined;
-    const hasContentType = Object.keys(headers).some((k) => k.toLowerCase() === 'content-type');
-    if (body !== undefined && request.bodyType !== 'none' && !hasContentType) {
-      headers['Content-Type'] = DEFAULT_CONTENT_TYPES[request.bodyType];
-    }
-  }
+export function toCurl(config: RequestConfig, options: CurlExportOptions = {}): string {
+  const { method, url, headers, body } = prepareExport(config, options);
 
   const parts = ['curl'];
-  if (request.method === 'HEAD') parts.push('--head');
-  else if (request.method !== 'GET' || body !== undefined) parts.push(`-X ${request.method}`);
+  if (method === 'HEAD') parts.push('--head');
+  else if (method !== 'GET' || body !== undefined) parts.push(`-X ${method}`);
   parts.push(shellQuote(url));
   for (const [name, value] of Object.entries(headers)) {
     parts.push(`-H ${shellQuote(`${name}: ${value}`)}`);
