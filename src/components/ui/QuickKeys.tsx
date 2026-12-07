@@ -1,6 +1,7 @@
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { Pressable, ScrollView, Text } from 'react-native';
 
-import { colors, fontSize, radius, spacing } from '@/theme/tokens';
+import { fontSize, radius, spacing } from '@/theme/tokens';
+import { makeStyles } from '@/theme/useTheme';
 
 type QuickKeysProps = {
   keys: readonly string[];
@@ -9,6 +10,7 @@ type QuickKeysProps = {
 
 // A scrollable row of small buttons for characters that are hard to reach on a phone keyboard.
 export function QuickKeys({ keys, onKey }: QuickKeysProps) {
+  const styles = useStyles();
   return (
     <ScrollView
       horizontal
@@ -31,7 +33,7 @@ export function QuickKeys({ keys, onKey }: QuickKeysProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   row: { gap: spacing.xs },
   key: {
     minWidth: 36,
@@ -43,4 +45,4 @@ const styles = StyleSheet.create({
   },
   pressed: { backgroundColor: colors.border },
   label: { color: colors.text, fontSize: fontSize.sm, fontWeight: '600' },
-});
+}));

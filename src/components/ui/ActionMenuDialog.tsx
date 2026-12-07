@@ -1,9 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ComponentProps } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { Dialog } from '@/components/ui/Dialog';
-import { colors, fontSize, spacing } from '@/theme/tokens';
+import { fontSize, spacing } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 
 export type MenuAction = {
   label: string;
@@ -23,6 +24,8 @@ export function ActionMenuDialog({
   actions: MenuAction[];
   onClose: () => void;
 }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   return (
     <Dialog title={title} onClose={onClose}>
       <View>
@@ -48,7 +51,7 @@ export function ActionMenuDialog({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   item: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -57,4 +60,4 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.6 },
   label: { fontSize: fontSize.md },
-});
+}));

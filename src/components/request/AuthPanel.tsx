@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
@@ -7,7 +7,8 @@ import { Input } from '@/components/ui/Input';
 import { authOverrides } from '@/features/http/applyAuth';
 import { findVariables } from '@/features/environments/variables';
 import { useRequestStore } from '@/store/requestStore';
-import { colors, fontSize, spacing } from '@/theme/tokens';
+import { fontSize, spacing } from '@/theme/tokens';
+import { makeStyles } from '@/theme/useTheme';
 import { AUTH_TYPES, type AuthType } from '@/types/http';
 
 const AUTH_LABELS: Record<AuthType, string> = {
@@ -23,6 +24,7 @@ function isPlainSecret(value: string): boolean {
 }
 
 export function AuthPanel() {
+  const styles = useStyles();
   const auth = useRequestStore((state) => state.auth);
   const headers = useRequestStore((state) => state.headers);
   const params = useRequestStore((state) => state.params);
@@ -152,12 +154,12 @@ export function AuthPanel() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   container: { gap: spacing.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   row: { flexDirection: 'row' },
   label: { color: colors.text, fontSize: fontSize.sm, fontWeight: '600' },
   hint: { color: colors.textMuted, fontSize: fontSize.sm },
-  warning: { color: '#B54708', fontSize: fontSize.sm },
+  warning: { color: colors.warning, fontSize: fontSize.sm },
   tip: { color: colors.primary, fontSize: fontSize.sm },
-});
+}));

@@ -1,8 +1,24 @@
 // Design tokens: named values for colors, spacing, corner radius and text sizes.
 // Components use these instead of raw numbers and hex codes, so the look can change in one place.
-// Light colors only for now (dark mode: see docs/learning-plan.md, feature F1).
 
-export const colors = {
+// Both palettes have exactly the same names, so a component never cares which one is active:
+// it asks for `colors.text` and gets the right one (see useTheme.ts).
+export type Colors = {
+  primary: string;
+  primaryPressed: string;
+  background: string; // screens
+  surface: string; // cards, chips, inputs' grey areas
+  border: string;
+  text: string;
+  textMuted: string;
+  textOnPrimary: string;
+  danger: string;
+  dangerSurface: string; // background of error boxes
+  success: string;
+  warning: string;
+};
+
+export const lightColors: Colors = {
   primary: '#208AEF',
   primaryPressed: '#1A6FC0',
   background: '#FFFFFF',
@@ -12,8 +28,28 @@ export const colors = {
   textMuted: '#667085',
   textOnPrimary: '#FFFFFF',
   danger: '#D92D20',
+  dangerSurface: '#FEF3F2',
   success: '#079455',
-} as const;
+  warning: '#B54708',
+};
+
+// Dark mode isn't "invert everything": backgrounds are very dark grey (not pure black, easier
+// on the eyes), text is off-white, and accent colors are a bit LIGHTER so they stay readable
+// on a dark background.
+export const darkColors: Colors = {
+  primary: '#4BA3F5',
+  primaryPressed: '#2E90FA',
+  background: '#0C111D',
+  surface: '#1F242F',
+  border: '#333741',
+  text: '#F5F5F6',
+  textMuted: '#94969C',
+  textOnPrimary: '#FFFFFF',
+  danger: '#F97066',
+  dangerSurface: '#55160C',
+  success: '#47CD89',
+  warning: '#FDB022',
+};
 
 export const spacing = {
   xs: 4,

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { AuthPanel } from '@/components/request/AuthPanel';
 import { ChecksPanel } from '@/components/request/ChecksPanel';
@@ -15,6 +15,7 @@ import {
 } from '@/features/typing/headerPresets';
 import { useRequestStore } from '@/store/requestStore';
 import { fontSize, spacing } from '@/theme/tokens';
+import { makeStyles } from '@/theme/useTheme';
 
 type EditorTab = 'params' | 'headers' | 'body' | 'auth' | 'checks';
 
@@ -73,6 +74,7 @@ function ParamsPanel() {
 }
 
 function HeadersPanel() {
+  const styles = useStyles();
   const headers = useRequestStore((state) => state.headers);
   const setHeaders = useRequestStore((state) => state.setHeaders);
   return (
@@ -100,6 +102,7 @@ function HeadersPanel() {
 }
 
 function BodyPanel() {
+  const styles = useStyles();
   const method = useRequestStore((state) => state.method);
   const bodyType = useRequestStore((state) => state.bodyType);
   const body = useRequestStore((state) => state.body);
@@ -130,7 +133,7 @@ function BodyPanel() {
   );
 }
 
-const styles = StyleSheet.create({
-  warning: { color: '#B54708', fontSize: fontSize.sm },
+const useStyles = makeStyles((colors) => ({
+  warning: { color: colors.warning, fontSize: fontSize.sm },
   presets: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-});
+}));

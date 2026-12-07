@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
@@ -9,10 +9,12 @@ import { CODE_LANGUAGES, generateCode, type CodeLanguage } from '@/features/code
 import { findVariables } from '@/features/environments/variables';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { getRequestSnapshot } from '@/store/requestStore';
-import { colors, fontSize, radius, spacing } from '@/theme/tokens';
+import { fontSize, radius, spacing } from '@/theme/tokens';
+import { makeStyles } from '@/theme/useTheme';
 
 // "Copy as code": pick a language, see the code, copy it.
 export function CodeExportDialog({ onClose }: { onClose: () => void }) {
+  const styles = useStyles();
   // Snapshot once when the dialog opens: the code describes THIS request.
   const [request] = useState(getRequestSnapshot);
   const variables = useEnvironmentStore((state) => state.variables);
@@ -93,9 +95,9 @@ export function CodeExportDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  warning: { color: '#B54708', fontSize: fontSize.sm },
+  warning: { color: colors.warning, fontSize: fontSize.sm },
   codeBox: {
     maxHeight: 280,
     backgroundColor: colors.surface,
@@ -108,4 +110,4 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm },
-});
+}));

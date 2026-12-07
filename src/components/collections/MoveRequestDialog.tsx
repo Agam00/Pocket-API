@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { Pressable, ScrollView, Text } from 'react-native';
 
 import { Dialog } from '@/components/ui/Dialog';
 import { listCollections, type Collection } from '@/features/collections/collectionsRepo';
-import { colors, fontSize, spacing } from '@/theme/tokens';
+import { fontSize, spacing } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 
 // "Move to…": pick another collection for a saved request.
 export function MoveRequestDialog({
@@ -19,6 +20,8 @@ export function MoveRequestDialog({
   onMove: (collection: Collection) => void;
   onClose: () => void;
 }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const db = useSQLiteContext();
   const [collections, setCollections] = useState<Collection[] | null>(null);
 
@@ -63,7 +66,7 @@ export function MoveRequestDialog({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   list: { maxHeight: 300 },
   item: {
     flexDirection: 'row',
@@ -74,4 +77,4 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
   name: { flex: 1, color: colors.text, fontSize: fontSize.md },
   muted: { color: colors.textMuted, fontSize: fontSize.sm },
-});
+}));

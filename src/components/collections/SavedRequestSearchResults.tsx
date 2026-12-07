@@ -11,11 +11,14 @@ import {
 } from '@/features/collections/collectionsRepo';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useRequestStore } from '@/store/requestStore';
-import { colors, fontSize, spacing } from '@/theme/tokens';
+import { fontSize, spacing } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 import { METHOD_COLORS } from '@/types/http';
 
 // Saved requests from EVERY collection that match the search.
 export function SavedRequestSearchResults({ query }: { query: string }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const db = useSQLiteContext();
   // Wait until typing pauses, then run ONE query.
   const debouncedQuery = useDebouncedValue(query.trim(), 250);
@@ -84,7 +87,7 @@ export function SavedRequestSearchResults({ query }: { query: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -106,4 +109,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     padding: spacing.xl,
   },
-});
+}));

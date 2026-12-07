@@ -1,7 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import { Alert, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, ScrollView, Text, View } from 'react-native';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 
 import { KeyValueEditor } from '@/components/request/KeyValueEditor';
@@ -18,12 +18,14 @@ import {
 import { deleteSecrets, loadSecrets, saveSecrets } from '@/features/environments/secretsRepo';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { colors, fontSize, spacing } from '@/theme/tokens';
+import { fontSize, spacing } from '@/theme/tokens';
+import { makeStyles } from '@/theme/useTheme';
 import type { KeyValue } from '@/types/http';
 
 // Edit one environment: its name and its variables. Changes are kept in local state until
 // you tap Save (so you can back out of a mistake).
 export default function EnvironmentScreen() {
+  const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const environmentId = Number(id);
   const db = useSQLiteContext();
@@ -165,11 +167,11 @@ export default function EnvironmentScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, gap: spacing.md },
   label: { color: colors.text, fontSize: fontSize.md, fontWeight: '600' },
   help: { color: colors.textMuted, fontSize: fontSize.sm },
   error: { color: colors.danger, fontSize: fontSize.sm },
   actions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.md },
-});
+}));

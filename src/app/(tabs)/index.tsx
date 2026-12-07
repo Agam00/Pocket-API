@@ -8,7 +8,6 @@ import {
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   View,
   type ScrollViewInstance,
@@ -26,9 +25,12 @@ import { useSendRequest } from '@/features/http/useSendRequest';
 import { getRequestSnapshot, useRequestStore } from '@/store/requestStore';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { colors, fontSize, spacing } from '@/theme/tokens';
+import { fontSize, spacing } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 
 export default function RequestScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const headerHeight = useHeaderHeight();
   const db = useSQLiteContext();
   const { send, cancel, reset, loading, response, error } = useSendRequest();
@@ -92,7 +94,8 @@ export default function RequestScreen() {
         </View>
       ),
     });
-  }, [navigation, confirmNewRequest]);
+    // colors/styles: re-render the header buttons when the theme changes.
+  }, [navigation, confirmNewRequest, colors, styles]);
 
   async function handleSend() {
     // Read the latest values at the moment of sending. getState() doesn't subscribe,
@@ -169,7 +172,7 @@ export default function RequestScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, gap: spacing.md },
   headerButtons: {
@@ -184,4 +187,4 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginTop: spacing.md,
   },
-});
+}));

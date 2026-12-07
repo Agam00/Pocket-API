@@ -1,6 +1,7 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, Text } from 'react-native';
 
-import { colors, fontSize, radius, spacing } from '@/theme/tokens';
+import { fontSize, radius, spacing } from '@/theme/tokens';
+import { makeStyles } from '@/theme/useTheme';
 
 type ButtonProps = {
   title: string;
@@ -17,6 +18,7 @@ export function Button({
   disabled = false,
   accessibilityLabel,
 }: ButtonProps) {
+  const styles = useStyles();
   const isPrimary = variant === 'primary';
 
   return (
@@ -41,7 +43,7 @@ export function Button({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   base: {
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
@@ -57,4 +59,4 @@ const styles = StyleSheet.create({
   text: { fontSize: fontSize.md, fontWeight: '600' },
   textPrimary: { color: colors.textOnPrimary },
   textSecondary: { color: colors.text },
-});
+}));

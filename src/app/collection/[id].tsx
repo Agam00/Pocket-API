@@ -20,11 +20,14 @@ import {
 } from '@/features/collections/collectionsRepo';
 import { useFocusData } from '@/hooks/useFocusData';
 import { useRequestStore } from '@/store/requestStore';
-import { colors, fontSize, spacing } from '@/theme/tokens';
+import { fontSize, spacing } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 import { METHOD_COLORS } from '@/types/http';
 
 // A dynamic route: the file name [id] means the URL /collection/3 gives us id = "3".
 export default function CollectionScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const collectionId = Number(id);
   const db = useSQLiteContext();
@@ -211,7 +214,7 @@ export default function CollectionScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   row: {
     flexDirection: 'row',
@@ -227,4 +230,4 @@ const styles = StyleSheet.create({
   main: { flex: 1, gap: 2 },
   name: { color: colors.text, fontSize: fontSize.md, fontWeight: '600' },
   url: { color: colors.textMuted, fontSize: fontSize.sm },
-});
+}));

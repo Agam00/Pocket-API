@@ -1,13 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ComponentProps, ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
-import { colors, fontSize, spacing } from '@/theme/tokens';
+import { fontSize, spacing } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 
 // The full-screen states every data screen needs: loading, error, empty.
 
 export function LoadingState() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   return (
     <View style={styles.center}>
       <ActivityIndicator color={colors.primary} />
@@ -16,6 +19,7 @@ export function LoadingState() {
 }
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const styles = useStyles();
   return (
     <View style={styles.center}>
       <Text style={styles.title}>Something went wrong</Text>
@@ -33,6 +37,8 @@ type EmptyStateProps = {
 };
 
 export function EmptyState({ icon, title, subtitle, action }: EmptyStateProps) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   return (
     <View style={styles.center}>
       <Ionicons name={icon} size={48} color={colors.textMuted} />
@@ -43,7 +49,7 @@ export function EmptyState({ icon, title, subtitle, action }: EmptyStateProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   center: {
     flex: 1,
     alignItems: 'center',
@@ -54,4 +60,4 @@ const styles = StyleSheet.create({
   },
   title: { color: colors.text, fontSize: fontSize.lg, fontWeight: '600', textAlign: 'center' },
   subtitle: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'center' },
-});
+}));
