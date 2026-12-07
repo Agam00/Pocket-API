@@ -67,6 +67,7 @@
 - [Phase 9 — v1.6 "Phone-native & speed"](#phase-9--v16-phone-native--speed)
   - [9.1 Request templates + auto-clean old history](#91-request-templates--auto-clean-old-history)
   - [9.2 Bulk edit (headers, params, form fields, variables)](#92-bulk-edit-headers-params-form-fields-variables)
+  - [9.3 Search inside a response](#93-search-inside-a-response)
 
 ---
 
@@ -5003,6 +5004,49 @@ While you type, the text box keeps **its own text** in local state; it is **not*
 `bulk-edit.yaml` types two lines (one disabled), switches back (Headers (1)), sends to **httpbin.org/headers**, which **echoes** the headers it received, and asserts that only the enabled one arrived. Echo endpoints are great for testing what a client really sends.
 
 Tests now: **286** (+10) and **9** E2E flows.
+
+---
+
+## 9.3 Search inside a response
+
+**What we built**
+
+The response **Body** tab has a **"Search in body"** box. While you search, the body shows **only the matching lines** (like `grep`), with **line numbers**, the matches **highlighted**, and a counter: "10 matches in 10 lines". Clear it (✕) and the full body is back.
+
+| File                                | Job                                                        |
+| ----------------------------------- | ---------------------------------------------------------- |
+| `src/features/search/searchText.ts` | `searchText` (lines + segments), `escapeRegExp`            |
+| `ResponseView.tsx`                  | `BodyWithSearch`: search box + filtered, highlighted lines |
+| `tokens.ts`                         | New `highlight` color (light + dark)                       |
+
+---
+
+### Idea 1 — Pick the design that fits the screen
+
+"Highlight everything and scroll to each match" is fiddly on a phone (measuring where a word sits inside one huge `<Text>`, scrolling the parent screen…). **Showing only the matching lines** is simpler to build, faster for big responses, and easier to read on a small screen. A good design decision is often the one that removes the hard part.
+
+### Idea 2 — Lines and segments
+
+```
+"  "email": "leanne@x.dev","  →  [ { "  \"", false }, { "email", true }, { "\": \"leanne@x.dev\",", false } ]
+```
+
+Each matching line becomes a list of **segments** (text + is-it-a-match). The UI renders them as nested `<Text>`: highlighted segments get a background color. Splitting is pure logic, tested without any UI.
+
+### Idea 3 — Search plain text safely with a RegExp
+
+- The query is **text, not a pattern**: `a.b(` must find exactly `a.b(`. `escapeRegExp` puts a `\` before every special character first (the same "escape data before putting it in code" lesson as SQL, shell quotes, and code generation).
+- **Case-insensitive with the `i` flag**, not by comparing `toLowerCase()` copies: lower-casing can change a string's **length** (`"İ".toLowerCase()` is 2 characters), which would put highlights in the wrong place. A test covers it.
+
+### Idea 4 — Count everything, show a little
+
+At most **200 lines** are rendered (React Native gets slow with thousands of `<Text>` elements), but the counter still counts **all** matches and says "(showing the first 200)". Be honest in the UI about what was cut.
+
+### Idea 5 — Derived, not stored
+
+The results are computed during render from `body` + `query`. Searching 50 KB with a RegExp takes far less than a millisecond, so there's no need for state, effects or a debounce here (unlike the database search in 6.2).
+
+Tests now: **294** (+8) and **10** E2E flows (`response-search.yaml`).
 
 ---
 

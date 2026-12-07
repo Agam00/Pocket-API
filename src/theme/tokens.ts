@@ -16,6 +16,7 @@ export type Colors = {
   dangerSurface: string; // background of error boxes
   success: string;
   warning: string;
+  highlight: string; // background of search matches
 };
 
 export const lightColors: Colors = {
@@ -31,6 +32,7 @@ export const lightColors: Colors = {
   dangerSurface: '#FEF3F2',
   success: '#079455',
   warning: '#B54708',
+  highlight: '#FEDF89',
 };
 
 // Dark mode isn't "invert everything": backgrounds are very dark grey (not pure black, easier
@@ -49,6 +51,7 @@ export const darkColors: Colors = {
   dangerSurface: '#55160C',
   success: '#47CD89',
   warning: '#FDB022',
+  highlight: '#7A5A00',
 };
 
 export const spacing = {
