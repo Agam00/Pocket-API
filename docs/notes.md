@@ -4,6 +4,10 @@
 > Each section = one phase. Concepts are explained using **real code from this project**.
 > Revisit the **Self-check** at the end of each phase before interviews.
 
+> 🎯 **New here? Start with [`learning-plan.md`](./learning-plan.md):** a map of the app, the
+> journey of one Send tap, what changed since early sections, a reading order, rebuild exercises,
+> features to build alone, and an interview question bank.
+
 ---
 
 ## Table of Contents

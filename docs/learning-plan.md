@@ -1,0 +1,463 @@
+# 🎯 Pocket API: Learning Plan
+
+> **Goal:** not "I read about it", but **"I can build it and explain it."**
+> Use this together with [`notes.md`](./notes.md) (the detailed explanations).
+
+**Contents**
+
+1. [How to use this plan (5 steps)](#1-how-to-use-this-plan-5-steps)
+2. [Start here: the map of the app](#2-start-here-the-map-of-the-app)
+3. [The journey of one Send tap](#3-the-journey-of-one-send-tap)
+4. [What changed since the early notes](#4-what-changed-since-the-early-notes)
+5. [Reading order (with time)](#5-reading-order-with-time)
+6. [Weekly routine](#6-weekly-routine)
+7. [Level 1: Rebuild small pieces (from a blank file)](#7-level-1-rebuild-small-pieces-from-a-blank-file)
+8. [Level 2: Build new features ALONE](#8-level-2-build-new-features-alone)
+9. [Level 3: Build your own backend and test it with your app](#9-level-3-build-your-own-backend-and-test-it-with-your-app)
+10. [Testing practice (your SDET edge)](#10-testing-practice-your-sdet-edge)
+11. [Explain it out loud (2-minute answers)](#11-explain-it-out-loud-2-minute-answers)
+12. [Interview question bank](#12-interview-question-bank)
+13. [Progress checklist](#13-progress-checklist)
+
+---
+
+## 1. How to use this plan (5 steps)
+
+| Step                 | What you do                                             | How often                  | Time      |
+| -------------------- | ------------------------------------------------------- | -------------------------- | --------- |
+| 1. **Map**           | Read sections 2–4 of this file                          | Once                       | 30 min    |
+| 2. **Read**          | One section of `notes.md`                               | Daily                      | 20–30 min |
+| 3. **Test yourself** | Answer the section's Self-check **without looking**     | Daily, right after reading | 10 min    |
+| 4. **Rebuild**       | One Level 1 exercise from a blank file                  | Weekly                     | 1–2 h     |
+| 5. **Explain**       | Answer one question from section 11 out loud, record it | Weekly                     | 15 min    |
+
+Later, when the app is shipped: **Level 2** (new features alone) and **Level 3** (your own backend).
+
+> **Why this works:** reading feels like learning, but your brain only keeps what it has to
+> _pull out_ (self-check) and _use_ (rebuild). That's called **active recall** and
+> **deliberate practice**. Re-reading is the weakest way to learn.
+
+**Golden rules**
+
+- **Small and daily** beats long and rare.
+- **Stuck for more than 20 minutes?** Look only at the part you need, then close it and continue.
+- **Got it wrong?** Good. That's exactly the part you're learning. Write it in your own words.
+
+---
+
+## 2. Start here: the map of the app
+
+Think of the app as a **restaurant**:
+
+| Restaurant                    | App                | Folder                 |
+| ----------------------------- | ------------------ | ---------------------- |
+| Dining room (what guests see) | Screens            | `src/app/`             |
+| Furniture, plates             | Reusable UI pieces | `src/components/`      |
+| Kitchen (does the real work)  | Logic, no UI       | `src/features/`        |
+| Order board everyone can see  | Global state       | `src/store/`           |
+| Store room (kept overnight)   | Database           | `src/db/` + `*Repo.ts` |
+
+### Folder by folder
+
+| Folder                                  | What lives there                                                  | Key files                                                                                                                 |
+| --------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `src/app/`                              | **Screens.** Every file is a route (Expo Router)                  | `(tabs)/index.tsx` Request · `history.tsx` · `collections.tsx` · `settings.tsx` · `collection/[id].tsx` · `environments/` |
+| `src/app/_layout.tsx`                   | App root: database provider, environment loader, navigation stack |                                                                                                                           |
+| `src/components/ui/`                    | Generic building blocks                                           | `Button`, `Input`, `Chip`, `SegmentedTabs`, `Dialog`, `SearchBar`, `QuickKeys`, `ScreenStates`                            |
+| `src/components/request/`               | The request editor                                                | `RequestBar` (method + URL + Send), `RequestEditor` (tabs), `KeyValueEditor`, `BodyEditor`, `AuthPanel`, `ChecksPanel`    |
+| `src/components/response/`              | The response panel                                                | `ResponseView`                                                                                                            |
+| `src/features/http/`                    | **The engine:** builds and sends requests                         | `sendRequest`, `buildUrl`, `buildRequestInit`, `applyAuth`, `urlParams`, `useSendRequest`                                 |
+| `src/features/environments/`            | `{{variables}}`, environments, secrets                            | `variables`, `environmentsRepo`, `secretsRepo`                                                                            |
+| `src/features/history/`, `collections/` | SQL for saved data                                                | `historyRepo`, `collectionsRepo`                                                                                          |
+| `src/features/curl/`                    | cURL import/export                                                | `tokenize`, `parseCurl`, `toCurl`                                                                                         |
+| `src/features/checks/`                  | Assertions                                                        | `runChecks`                                                                                                               |
+| `src/features/search/`                  | Search helpers                                                    | `search`                                                                                                                  |
+| `src/features/typing/`                  | "Type less" helpers                                               | `textHelpers`, `headerPresets`                                                                                            |
+| `src/store/`                            | Zustand stores                                                    | `requestStore` (the open request), `settingsStore` (persisted), `environmentStore` (active variables)                     |
+| `src/db/`                               | Database setup                                                    | `migrations.ts`                                                                                                           |
+| `src/hooks/`                            | Reusable hooks                                                    | `useFocusData`, `useDebouncedValue`, `useCursorInsert`                                                                    |
+| `src/types/http.ts`                     | Shared types                                                      | `KeyValue`, `Auth`, `Check`, `HttpMethod`                                                                                 |
+| `.maestro/`                             | End-to-end tests on a real phone                                  | `subflows/open-app.yaml` + one file per flow                                                                              |
+
+### Where data lives (4 places)
+
+| Where                     | What                                  | Survives app restart? | Why there                       |
+| ------------------------- | ------------------------------------- | --------------------- | ------------------------------- |
+| `useState` in a component | Which tab is open, dialog open/closed | ❌                    | Only that component cares       |
+| Zustand store (memory)    | The open request, active variables    | ❌                    | Many screens need it, instantly |
+| SQLite (`pocket-api.db`)  | History, collections, environments    | ✅                    | Lots of data, needs queries     |
+| kv-store (settings)       | Timeout, which environment is active  | ✅                    | Small preferences               |
+| SecureStore               | **Secrets** (tokens, passwords)       | ✅                    | Encrypted by the OS             |
+
+---
+
+## 3. The journey of one Send tap
+
+Learn this by heart. It's the best "explain your project" answer.
+
+```
+👆 Tap "Send"                                   src/app/(tabs)/index.tsx → handleSend()
+ │
+ ├─ 1. Snapshot the request       getRequestSnapshot()           (store/requestStore.ts)
+ │      and the active variables  useEnvironmentStore.getState()
+ │
+ ├─ 2. useSendRequest.send()      loading = true, AbortController for Cancel
+ │      │                                                         (features/http/useSendRequest.ts)
+ │      └─ sendRequest()                                          (features/http/sendRequest.ts)
+ │          a. resolveRequest     {{baseUrl}} → real values; unknown var → stop with error
+ │          b. applyAuth          Auth tab → Authorization header / ?api_key
+ │          c. buildUrl           add https://, validate, add enabled params
+ │          d. buildRequestInit   headers + body + default Content-Type, JSON check
+ │          e. fetch()            with timeout (AbortController + setTimeout)
+ │          f. read body          arrayBuffer → size, TextDecoder → text
+ │          g. return HttpResponse   (or throw RequestError: timeout / network / ...)
+ │
+ ├─ 3. runChecks()                ✅/❌ for each check              (features/checks/runChecks.ts)
+ │
+ ├─ 4. scroll to the response     ScrollView ref + onLayout
+ │
+ └─ 5. addHistory()               INSERT into SQLite, trim to 500 (features/history/historyRepo.ts)
+        (only if a response came back, or timeout/network error)
+```
+
+**One-sentence version:** _"The screen takes a snapshot of the request, the engine resolves
+variables, adds auth, builds and sends it with a timeout, then the screen runs the checks and
+saves it to history in SQLite."_
+
+---
+
+## 4. What changed since the early notes
+
+The notes are a **diary**: early sections show the code as it was then. Here's what changed later.
+
+| Early section says                                      | Now                                                        | Changed in |
+| ------------------------------------------------------- | ---------------------------------------------------------- | ---------- |
+| 1.2–1.3: Request screen state in `useState`             | Moved to the global `requestStore` (Zustand)               | 3.1        |
+| 2.1: `sendRequest` = build + fetch                      | Now starts with `resolveRequest` (variables) + `applyAuth` | 5.1, 5.2   |
+| 2.1: `RequestConfig` has method/url/params/headers/body | Also has `auth` and `checks`                               | 5.2, 6.3   |
+| 2.1: URL field has a placeholder URL                    | Now "URL, or paste a curl command" (cURL import)           | 6.1        |
+| Blueprint: Drizzle ORM                                  | We used **plain SQL** (`*Repo.ts` files), on purpose       | 4.1        |
+| `tokens.ts` / Settings: "dark mode in Phase 5"          | Not built yet (a Level 2 exercise below)                   | —          |
+| Settings has only the timeout                           | Also has the Environments link                             | 5.1        |
+| `useSendRequest().send` returns nothing                 | Returns `SendOutcome` (response or error)                  | 4.1        |
+
+When a section looks different from the code, **the code is right**. Open the file and compare.
+
+---
+
+## 5. Reading order (with time)
+
+About **4 weeks at 30 min/day**. ⭐ = most important for interviews.
+
+| Week | Sections in `notes.md`                            | Focus                                            |
+| ---- | ------------------------------------------------- | ------------------------------------------------ |
+| 1    | 0.1–0.5, 0.11–0.12 ⭐, 0.15, 1.1–1.3              | How RN/Expo work, routing, components, keyboard  |
+| 2    | 2.0, 2.1 ⭐, 2.2, 2.3 ⭐, 3.1 ⭐                  | The request engine, testing, state management    |
+| 3    | 4.1 ⭐, 4.2, 4.3, 5.1 ⭐, 5.2 ⭐                  | SQLite, migrations, variables, auth, security    |
+| 4    | 6.1, 6.2 ⭐, 6.3 ⭐ + sections 11–12 of this file | Parsing, search, assertions, E2E, interview prep |
+
+Skip for now (read only if curious): 0.6–0.10, 0.13–0.14, 0.16–0.22 (setup details).
+
+---
+
+## 6. Weekly routine
+
+| Day     | Task (30–45 min)                                          |
+| ------- | --------------------------------------------------------- |
+| Mon–Thu | Read one section + its self-check                         |
+| Fri     | Explain one question from section 11 out loud (record it) |
+| Sat     | **Rebuild** one Level 1 exercise (1–2 h)                  |
+| Sun     | Rest, or redo the self-checks you got wrong this week     |
+
+**Track it:** tick the boxes in [section 13](#13-progress-checklist). Seeing progress keeps you going.
+
+---
+
+## 7. Level 1: Rebuild small pieces (from a blank file)
+
+**How:**
+
+1. Create the file in a **practice folder**: `src/practice/` (or a separate scratch project).
+2. Write it **without opening my version**. Use the spec below.
+3. Write the tests listed (Jest). Run `npx jest src/practice`.
+4. Only then compare with my file. Write down 1 thing mine does better and 1 thing yours does better.
+5. Delete the practice file (or keep it in a branch `practice/...`, never merge it).
+
+Ordered from easy to hard. ⏱ = expected time.
+
+### L1-1 · `formatBytes` / `formatDuration` ⏱ 30 min · Easy
+
+- **Build:** `formatBytes(1536) → "1.5 KB"`, `formatDuration(1234) → "1.23 s"`, `formatDuration(85) → "85 ms"`.
+- **Tests:** 0 bytes, exactly 1024, MB values, under/over 1 second.
+- **Learn:** pure functions, edge cases, `toFixed`.
+- **Compare with:** `src/utils/format.ts`
+
+### L1-2 · `statusColor` ⏱ 20 min · Easy
+
+- **Build:** 2xx → green, 3xx → blue, 4xx → orange, 5xx → red.
+- **Tests:** 200, 299, 301, 404, 500, and a weird one like 99.
+- **Compare with:** `src/features/http/statusColor.ts`
+
+### L1-3 · `useDebouncedValue` ⏱ 45 min · Easy–Medium
+
+- **Build:** a hook that returns the value only after it stopped changing for `delayMs`.
+- **Tests:** with `renderHook` + fake timers (remember: in RNTL v14, `await` renderHook/rerender/act).
+- **Learn:** `useEffect` cleanup, timers, testing hooks.
+- **Compare with:** `src/hooks/useDebouncedValue.ts` (6.2)
+
+### L1-4 · `searchWords` + `filterHistory` ⏱ 45 min · Medium
+
+- **Build:** split a query into lowercase words; keep entries where **every** word appears in `method url status`.
+- **Tests:** empty query, two words in any order, status code, case-insensitive.
+- **Compare with:** `src/features/search/search.ts` (6.2)
+
+### L1-5 · `resolveText` (variables) ⏱ 1 h · Medium
+
+- **Build:** replace `{{name}}` (spaces allowed: `{{ name }}`) with values; return `{ text, missing }`.
+- **Tests:** two variables, a missing one, `{{toString}}` must NOT match a built-in.
+- **Learn:** regex with a capture group, `replace` with a function, `hasOwnProperty`.
+- **Compare with:** `src/features/environments/variables.ts` (5.1)
+
+### L1-6 · `buildUrl` ⏱ 1 h · Medium
+
+- **Build:** add `https://` if missing, reject non-http(s), validate with `new URL`, add enabled params.
+- **Tests:** `api.com/x`, `ftp://x` (error), params with spaces and `&`, disabled params skipped.
+- **Compare with:** `src/features/http/buildUrl.ts` (2.1)
+
+### L1-7 · `getJsonPath` + mini `runChecks` ⏱ 1.5 h · Medium
+
+- **Build:** `getJsonPath({a:{b:[1,2]}}, "a.b[1]") → { found: true, value: 2 }`. Then checks for status equals and JSON exists/equals.
+- **Tests:** missing path, `null` value counts as found, array index out of range.
+- **Compare with:** `src/features/checks/runChecks.ts` (6.3)
+
+### L1-8 · A repo function with SQL ⏱ 1.5 h · Medium
+
+- **Build:** `searchSavedRequests(db, query)` using `LIKE ? ESCAPE '\'` and `json_extract`.
+- **Test it for real** with Node's built-in SQLite (`node:sqlite`, see 6.2): create the tables, insert 4 rows, check `user_id` doesn't match `userXid`.
+- **Learn:** parameters vs string-gluing, LIKE escaping, JOIN.
+- **Compare with:** `src/features/collections/collectionsRepo.ts`
+
+### L1-9 · `applyAuth` + `toBase64` ⏱ 1 h · Medium
+
+- **Build:** Bearer/Basic/API-key → header or param; base64 that works with `ä` and `€`.
+- **Tests:** compare base64 with `Buffer.from(text).toString('base64')` in Node.
+- **Compare with:** `src/features/http/applyAuth.ts` (5.2)
+
+### L1-10 · `tokenize` (shell words) ⏱ 2 h · Hard
+
+- **Build:** `curl -H 'A: b' "x \"y\"" a\ b` → `['curl', '-H', 'A: b', 'x "y"', 'a b']`, plus `\` line continuations.
+- **Tests:** the ones in `src/features/curl/__tests__/tokenize.test.ts`. Copy **only the tests**, make them pass.
+- **Learn:** state machines, character-by-character parsing.
+- **Compare with:** `src/features/curl/tokenize.ts` (6.1)
+
+### L1-11 · A migration ⏱ 1 h · Medium
+
+- **Build:** add migration **v4** in a practice copy: a `notes TEXT` column on `saved_requests`.
+- **Check** with `node:sqlite`: a v3 database upgrades to v4 and keeps its rows; running twice does nothing.
+- **Learn:** `PRAGMA user_version`, transactions, "never edit a shipped migration".
+- **Compare with:** `src/db/migrations.ts` (4.1)
+
+> 💡 **Trick:** copy a test file from `__tests__/`, delete the implementation, and make the
+> tests pass again. The tests are the spec.
+
+---
+
+## 8. Level 2: Build new features ALONE
+
+Real features that **don't exist yet**. Do these after the app ships. Each one is a portfolio
+point and a great interview story ("I designed and built X").
+
+**For each feature:**
+
+1. Write a mini plan first (5 lines: what, where, data, edge cases, tests).
+2. New branch: `feat/<name>`.
+3. Build + unit tests + one Maestro flow.
+4. Add a section to `notes.md` in your own words.
+
+| #   | Feature                                      | What it does                                                            | You'll learn                                                           | Level    |
+| --- | -------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------- | -------- |
+| F1  | **Dark mode**                                | Follow the phone's theme (and a Settings override)                      | `useColorScheme`, theme tokens, context or store                       | ⭐⭐     |
+| F2  | **Duplicate / rename / move** saved requests | Long-press menu in a collection                                         | SQL UPDATE, dialogs, list refresh                                      | ⭐⭐     |
+| F3  | **Update saved request in place**            | "Save" overwrites the opened request instead of creating a copy         | Tracking "where did this request come from", dirty state               | ⭐⭐     |
+| F4  | **JSON tree viewer**                         | Collapsible JSON in the response, tap a value to copy its path          | Recursion in React, performance with big data                          | ⭐⭐⭐   |
+| F5  | **Extract to variable** (request chaining)   | Tap a value in the response → save it as `{{token}}` in the environment | Login → use token flows, store + DB updates                            | ⭐⭐⭐   |
+| F6  | **Check results in History**                 | History shows ✅ 3/3 or ❌ per entry                                    | **Migration v4** (new column), updating repo + UI                      | ⭐⭐⭐   |
+| F7  | **Collection runner**                        | Run every request in a collection, show a pass/fail report              | Sequential async, cancel, progress UI                                  | ⭐⭐⭐   |
+| F8  | **Export / import a collection** (JSON file) | Share a collection with a teammate                                      | `expo-file-system`, `expo-sharing`, `expo-document-picker`, validation | ⭐⭐⭐   |
+| F9  | **Multipart / file upload**                  | Body type "form-data" with files                                        | `FormData`, document picker, content types                             | ⭐⭐⭐   |
+| F10 | **Import a Postman collection**              | Read Postman's v2.1 JSON                                                | Mapping a foreign format, unknown fields, warnings                     | ⭐⭐⭐⭐ |
+| F11 | **App lock**                                 | Fingerprint/face to open the app                                        | `expo-local-authentication`, app state                                 | ⭐⭐     |
+| F12 | **GraphQL mode**                             | Query + variables editor, sends POST JSON                               | GraphQL basics                                                         | ⭐⭐⭐   |
+
+**Suggested order:** F1 → F2 → F6 → F5 → F4 → F7 → F8. (F6 teaches migrations, the most
+important "real app" skill. F5 + F7 are the best interview stories.)
+
+### Example mini plan (F6: check results in History)
+
+```
+What:   each History row shows "✓ 3/3" or "✗ 1/3" if the request had checks
+Data:   migration v4: ALTER TABLE history ADD COLUMN checks_passed INTEGER;
+                      ALTER TABLE history ADD COLUMN checks_total INTEGER;  (NULL = no checks)
+Where:  historyRepo.addHistory(db, request, outcome, results) → HistoryItem shows it
+Edge:   old rows have NULL → show nothing; checks disabled → total 0 → show nothing
+Tests:  migration v3→v4 keeps rows (node:sqlite); addHistory stores counts; Maestro: send with
+        a failing check → History shows ✗
+```
+
+---
+
+## 9. Level 3: Build your own backend and test it with your app
+
+You're learning backend fundamentals and system design. **Connect the two projects:**
+
+1. **Build a small API** (Node + Express or Fastify, or any stack you're learning):
+   - `POST /auth/login` → returns a JWT
+   - `GET /todos` (needs `Authorization: Bearer <token>`), `POST /todos`, `PATCH /todos/:id`, `DELETE /todos/:id`
+   - Proper status codes: 201, 400 (validation), 401, 404, 409
+2. **Run it on your PC** and call it from Pocket API on your phone (`http://<PC-IP>:3000`).
+3. **In Pocket API:**
+   - Environment "Local" with `baseUrl`, and a Secret `token`
+   - A collection "Todo API" with every endpoint
+   - Checks on each request: status, `JSON id exists`, time < 300 ms
+4. **Write about it** in your README: "I built an API client and used it to test my own API."
+
+**You'll learn:** HTTP from **both sides**, auth, status codes, validation, and API testing. That's
+exactly the overlap of your SDET and developer experience, and a very strong interview story.
+
+Later (system design practice): add pagination (`?page=&limit=`), rate limiting (429), and caching
+headers (`ETag` → 304), then **see** them in Pocket API's response headers.
+
+---
+
+## 10. Testing practice (your SDET edge)
+
+Most RN candidates have no tests. You can show **3 layers**:
+
+| Layer          | Tool                         | Practice task                                                                       |
+| -------------- | ---------------------------- | ----------------------------------------------------------------------------------- |
+| Unit           | Jest                         | For every Level 1 exercise, write the tests **before** the code (TDD)               |
+| Hook/component | React Native Testing Library | Test `KeyValueEditor`: add row → remove row → toggle; test `SearchBar` clear button |
+| E2E            | Maestro                      | Write flows for: cURL import, Auth with a secret, save to a collection + open it    |
+
+**Maestro flows to write yourself** (use `subflows/open-app.yaml` first):
+
+1. `curl-import.yaml`: paste a curl command into the URL field → method, header and body are filled.
+2. `collections.yaml`: create a collection → save a request → open it from the collection.
+3. `environments.yaml`: create "Dev" with `baseUrl` → send `{{baseUrl}}/posts/1` → 200.
+4. `unknown-variable.yaml`: send `{{nope}}/x` → the "Unknown variable" error is shown.
+
+**Rules you learned the hard way (6.3):** start from a clean state · select by text or
+accessibility label · wait for conditions, not fixed sleeps · read the failure screenshot first ·
+decide if the **app**, the **test** or the **environment** is wrong · pass twice in a row.
+
+---
+
+## 11. Explain it out loud (2-minute answers)
+
+Record yourself. A good answer covers the points listed. If you hesitate on one, that's what to review.
+
+| Question                                                        | A good answer covers                                                                                                                                    |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Tell me about your project."                                   | What it is (Postman for phones), why (debug APIs away from a laptop), 3 features you're proud of, tech stack, tests (unit + E2E), shipped on Play Store |
+| "What happens when I tap Send?"                                 | Section 3 of this file: snapshot → resolve variables → auth → build → fetch with timeout → checks → history                                             |
+| "How do you store data?"                                        | 5 places (section 2): why SQLite for history, kv-store for settings, SecureStore for secrets, memory for the open request                               |
+| "How do you keep secrets safe?"                                 | SecureStore (Keystore/Keychain); requests store `{{token}}`, not the value; masked on screen; base64 is not encryption                                  |
+| "How do you change the database schema without breaking users?" | Append-only migrations, `PRAGMA user_version`, one transaction, never edit shipped ones; defaults-on-read for JSON fields                               |
+| "How do you test the app?"                                      | Pyramid: 200+ Jest tests on pure logic, RNTL for hooks, Maestro E2E on a real phone; test isolation; flaky vs broken                                    |
+| "Hardest bug?"                                                  | Pick one you understood: e.g., Maestro failures (keyboard hiding the tab bar → test isolation), or the LIKE `_` wildcard                                |
+| "What would you do differently / next?"                         | Level 2 list: request chaining, collection runner, migrations for check results                                                                         |
+
+---
+
+## 12. Interview question bank
+
+All the important questions from every phase, in one place. Answers are in the matching notes section.
+
+**React Native & Expo**
+
+- What's the difference between Expo Go, a development build and a production build? (0.4)
+- How does file-based routing work in Expo Router? Dynamic routes? (0.11, 4.2)
+- Why did the keyboard cover inputs, and how did you fix it? (1.3)
+
+**React**
+
+- `useState` vs `useRef`? When does each re-render? (2.1)
+- Why sync params ↔ URL in event handlers, not in `useEffect`? (2.2)
+- What does the `key` prop do when it changes? (2.2)
+- What is derived state, and why not store it? (6.2)
+- `useFocusEffect` vs `useEffect` in tab screens? (4.1)
+
+**State**
+
+- Why Zustand? What do selectors do for performance? (3.1)
+- `getState()` vs a hook subscription? (3.1)
+
+**Networking**
+
+- Why doesn't `fetch` throw on 404? How do you add a timeout? Cancel? (2.1)
+- What's a race condition in search, and how do you prevent it? (6.2)
+- Debounce vs throttle? (6.2)
+
+**Data**
+
+- How do you prevent SQL injection? (4.1)
+- What's a foreign key with `ON DELETE CASCADE`? (4.2)
+- JSON column vs separate table? (5.1)
+- How do you add a field without breaking old saved data? (5.2)
+- What's wrong with `LIKE '%' + input + '%'`? (6.2)
+
+**Security**
+
+- Bearer vs Basic vs API key? Is base64 secure? (5.2)
+- Where do you store tokens on a phone? (5.2)
+
+**Testing**
+
+- Unit vs E2E? The testing pyramid? (6.3)
+- How do you make E2E tests not flaky? (6.3)
+- How do you test a function that uses timers? Native modules? (2.3, 5.2, 6.2)
+
+**Parsing**
+
+- Why a tokenizer + parser instead of `split(' ')`? (6.1)
+- How do you quote `it's` for a shell? (6.1)
+
+---
+
+## 13. Progress checklist
+
+**Map**
+
+- [ ] Read sections 2–4 of this file
+- [ ] Can draw the "Send journey" from memory
+
+**Reading (notes.md)**
+
+- [ ] Week 1: Phase 0 essentials + Phase 1
+- [ ] Week 2: Phase 2 + 3.1
+- [ ] Week 3: Phase 4 + 5
+- [ ] Week 4: Phase 6 + interview bank
+
+**Level 1 rebuilds**
+
+- [ ] L1-1 format · [ ] L1-2 statusColor · [ ] L1-3 useDebouncedValue · [ ] L1-4 search
+- [ ] L1-5 resolveText · [ ] L1-6 buildUrl · [ ] L1-7 runChecks · [ ] L1-8 SQL repo
+- [ ] L1-9 applyAuth · [ ] L1-10 tokenize · [ ] L1-11 migration
+
+**Explain out loud**
+
+- [ ] Project pitch · [ ] Send journey · [ ] Data storage · [ ] Secrets
+- [ ] Migrations · [ ] Testing · [ ] Hardest bug · [ ] What's next
+
+**Level 2 (after shipping)**
+
+- [ ] F1 Dark mode · [ ] F2 Duplicate/rename/move · [ ] F6 Checks in History · [ ] F5 Extract to variable
+- [ ] F4 JSON tree · [ ] F7 Collection runner · [ ] F8 Export/import
+
+**Level 3**
+
+- [ ] Own API built · [ ] Tested from Pocket API with a collection + checks · [ ] Written up in README
+
+**Testing practice**
+
+- [ ] RNTL test for `KeyValueEditor` · [ ] 4 Maestro flows from section 10
