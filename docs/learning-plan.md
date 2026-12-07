@@ -130,17 +130,17 @@ saves it to history in SQLite."_
 
 The notes are a **diary**: early sections show the code as it was then. Here's what changed later.
 
-| Early section says                                      | Now                                                        | Changed in |
-| ------------------------------------------------------- | ---------------------------------------------------------- | ---------- |
-| 1.2–1.3: Request screen state in `useState`             | Moved to the global `requestStore` (Zustand)               | 3.1        |
-| 2.1: `sendRequest` = build + fetch                      | Now starts with `resolveRequest` (variables) + `applyAuth` | 5.1, 5.2   |
-| 2.1: `RequestConfig` has method/url/params/headers/body | Also has `auth` and `checks`                               | 5.2, 6.3   |
-| 2.1: URL field has a placeholder URL                    | Now "URL, or paste a curl command" (cURL import)           | 6.1        |
-| Blueprint: Drizzle ORM                                  | We used **plain SQL** (`*Repo.ts` files), on purpose       | 4.1        |
-| `tokens.ts` / Settings: "dark mode in Phase 5"          | Not built yet (a Level 2 exercise below)                   | —          |
-| `toCurl` builds the request itself (6.1)                | Shares `prepareExport` with the other code generators      | 8.1        |
-| Settings has only the timeout                           | Also has the Environments link                             | 5.1        |
-| `useSendRequest().send` returns nothing                 | Returns `SendOutcome` (response or error)                  | 4.1        |
+| Early section says                                      | Now                                                                | Changed in |
+| ------------------------------------------------------- | ------------------------------------------------------------------ | ---------- |
+| 1.2–1.3: Request screen state in `useState`             | Moved to the global `requestStore` (Zustand)                       | 3.1        |
+| 2.1: `sendRequest` = build + fetch                      | Now starts with `resolveRequest` (variables) + `applyAuth`         | 5.1, 5.2   |
+| 2.1: `RequestConfig` has method/url/params/headers/body | Also has `auth` and `checks`                                       | 5.2, 6.3   |
+| 2.1: URL field has a placeholder URL                    | Now "URL, or paste a curl command" (cURL import)                   | 6.1        |
+| Blueprint: Drizzle ORM                                  | We used **plain SQL** (`*Repo.ts` files), on purpose               | 4.1        |
+| `tokens.ts` exports one fixed `colors` object           | Two palettes + `useTheme()` / `makeStyles()`; styles are hooks now | 8.4        |
+| `toCurl` builds the request itself (6.1)                | Shares `prepareExport` with the other code generators              | 8.1        |
+| Settings has only the timeout                           | Also has the Environments link                                     | 5.1        |
+| `useSendRequest().send` returns nothing                 | Returns `SendOutcome` (response or error)                          | 4.1        |
 
 When a section looks different from the code, **the code is right**. Open the file and compare.
 
@@ -491,7 +491,7 @@ All the important questions from every phase, in one place. Answers are in the m
 
 **Level 2 (after shipping)**
 
-- [ ] F1 Dark mode · [x] F2 Duplicate/rename/move · [ ] F6 Checks in History · [ ] F5 Extract to variable
+- [x] F1 Dark mode · [x] F2 Duplicate/rename/move · [ ] F6 Checks in History · [ ] F5 Extract to variable
 - [ ] F4 JSON tree · [ ] F7 Collection runner · [ ] F8 Export/import
 - [x] F3 Update in place · [ ] F9 File upload · [ ] F10 Postman import · [ ] F11 App lock · [ ] F12 GraphQL
 - [x] F13 Code generation · [ ] F14 Folders · [ ] F15 Global variables · [ ] F16 Save responses

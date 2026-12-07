@@ -1,26 +1,34 @@
 # Deletes the collections a test run created ("Source <run>" and "Target <run>").
-# Safe to run in any state: each step only happens if that collection is on screen.
+#
+# GUARD: this only does anything if Pocket API is on screen, recognised by text only our app
+# shows. If the phone is showing another app (e.g. the user picked it up), it does NOTHING:
+# a test must never tap inside someone else's app.
 appId: host.exp.exponent
 ---
 - runFlow:
     when:
-      notVisible: 'Collections'
+      visible: '.*(Search saved requests|URL, or paste a curl command|Search URL, method, status|Appearance|More options for ).*'
     commands:
-      - back
-- tapOn:
-    text: 'Collections'
-    optional: true
-- runFlow:
-    when:
-      visible: '.*Source ${output.run}.*'
-    commands:
-      - longPressOn: '.*Source ${output.run}.*'
-      - tapOn: 'DELETE' # options alert
-      - tapOn: 'DELETE' # "are you sure?" alert
-- runFlow:
-    when:
-      visible: '.*Target ${output.run}.*'
-    commands:
-      - longPressOn: '.*Target ${output.run}.*'
-      - tapOn: 'DELETE'
-      - tapOn: 'DELETE'
+      # Inside a collection? Go back to the Collections list first.
+      - runFlow:
+          when:
+            visible: 'More options for .*'
+          commands:
+            - back
+      - tapOn:
+          text: 'Collections'
+          optional: true
+      - runFlow:
+          when:
+            visible: '.*Source ${output.run}.*'
+          commands:
+            - longPressOn: '.*Source ${output.run}.*'
+            - tapOn: 'DELETE' # options alert
+            - tapOn: 'DELETE' # "are you sure?" alert
+      - runFlow:
+          when:
+            visible: '.*Target ${output.run}.*'
+          commands:
+            - longPressOn: '.*Target ${output.run}.*'
+            - tapOn: 'DELETE'
+            - tapOn: 'DELETE'
