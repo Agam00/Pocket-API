@@ -2,7 +2,7 @@ import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 
 import { HistoryItem } from '@/components/history/HistoryItem';
 import { Chip } from '@/components/ui/Chip';
@@ -17,9 +17,11 @@ import {
 import { filterHistory, HISTORY_FILTERS, type HistoryFilter } from '@/features/search/search';
 import { useFocusData } from '@/hooks/useFocusData';
 import { useRequestStore } from '@/store/requestStore';
-import { colors, fontSize, spacing } from '@/theme/tokens';
+import { fontSize, spacing } from '@/theme/tokens';
+import { makeStyles } from '@/theme/useTheme';
 
 export default function HistoryScreen() {
+  const styles = useStyles();
   const db = useSQLiteContext();
   const fetchHistory = useCallback(() => listHistory(db), [db]);
   const { data: entries, setData: setEntries, error, reload } = useFocusData(fetchHistory);
@@ -126,7 +128,7 @@ const FILTER_LABELS: Record<HistoryFilter, string> = {
   errors: 'Errors',
 };
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   searchArea: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.sm },
   filters: { flexDirection: 'row', gap: spacing.sm },
@@ -144,4 +146,4 @@ const styles = StyleSheet.create({
   },
   count: { color: colors.textMuted, fontSize: fontSize.sm },
   clear: { color: colors.danger, fontSize: fontSize.sm, fontWeight: '600' },
-});
+}));

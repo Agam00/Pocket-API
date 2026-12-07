@@ -18,12 +18,15 @@ import {
   type Collection,
 } from '@/features/collections/collectionsRepo';
 import { useFocusData } from '@/hooks/useFocusData';
-import { colors, fontSize, spacing } from '@/theme/tokens';
+import { fontSize, spacing } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 
 // Which name dialog is open (if any).
 type Prompt = { mode: 'create' } | { mode: 'rename'; collection: Collection } | null;
 
 export default function CollectionsScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const db = useSQLiteContext();
   const fetchCollections = useCallback(() => listCollections(db), [db]);
   const { data: collections, error, reload } = useFocusData(fetchCollections);
@@ -148,7 +151,7 @@ export default function CollectionsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   searchArea: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   header: { padding: spacing.lg },
@@ -165,4 +168,4 @@ const styles = StyleSheet.create({
   main: { flex: 1, gap: 2 },
   name: { color: colors.text, fontSize: fontSize.md, fontWeight: '600' },
   muted: { color: colors.textMuted, fontSize: fontSize.sm },
-});
+}));

@@ -15,13 +15,16 @@ import {
 } from '@/features/environments/environmentsRepo';
 import { useFocusData } from '@/hooks/useFocusData';
 import { useSettingsStore } from '@/store/settingsStore';
-import { colors, fontSize, spacing } from '@/theme/tokens';
+import { fontSize, spacing } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 import { createKeyValue } from '@/types/http';
 
 // A new environment starts with the variable almost everyone needs.
 const STARTER_VARIABLES = () => [{ ...createKeyValue(), key: 'baseUrl', value: 'https://' }];
 
 export default function EnvironmentsScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const db = useSQLiteContext();
   const fetchEnvironments = useCallback(() => listEnvironments(db), [db]);
   const { data: environments, error, reload } = useFocusData(fetchEnvironments);
@@ -130,7 +133,7 @@ export default function EnvironmentsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   listHeader: { padding: spacing.lg },
   row: {
@@ -152,4 +155,4 @@ const styles = StyleSheet.create({
   texts: { flex: 1, gap: 2 },
   name: { color: colors.text, fontSize: fontSize.md, fontWeight: '600' },
   muted: { color: colors.textMuted, fontSize: fontSize.sm },
-});
+}));

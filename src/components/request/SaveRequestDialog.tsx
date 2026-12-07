@@ -1,6 +1,6 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
@@ -17,7 +17,8 @@ import {
   type Collection,
 } from '@/features/collections/collectionsRepo';
 import { getRequestSnapshot, useRequestStore } from '@/store/requestStore';
-import { colors, fontSize, spacing } from '@/theme/tokens';
+import { fontSize, spacing } from '@/theme/tokens';
+import { makeStyles } from '@/theme/useTheme';
 
 const NEW = 'new' as const;
 
@@ -29,6 +30,7 @@ type SaveRequestDialogProps = {
 // "Save request" → name it, pick a collection (or create one), save.
 // If the request was opened from a collection, it first offers "Update" (overwrite it).
 export function SaveRequestDialog({ onClose, onSaved }: SaveRequestDialogProps) {
+  const styles = useStyles();
   const db = useSQLiteContext();
   // Snapshot once when the dialog opens: we save exactly what you saw.
   const [request] = useState(getRequestSnapshot);
@@ -190,7 +192,7 @@ export function SaveRequestDialog({ onClose, onSaved }: SaveRequestDialogProps) 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   label: { color: colors.text, fontSize: fontSize.sm, fontWeight: '600' },
   muted: { color: colors.textMuted, fontSize: fontSize.sm },
   chipsBox: { maxHeight: 140 },
@@ -198,4 +200,4 @@ const styles = StyleSheet.create({
   error: { color: colors.danger, fontSize: fontSize.sm },
   orNew: { marginTop: spacing.sm },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm },
-});
+}));

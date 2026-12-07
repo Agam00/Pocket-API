@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { Chip } from '@/components/ui/Chip';
 import { Input } from '@/components/ui/Input';
@@ -10,7 +10,8 @@ import {
   TARGET_LABELS,
 } from '@/features/checks/runChecks';
 import { useRequestStore } from '@/store/requestStore';
-import { colors, fontSize, radius, spacing } from '@/theme/tokens';
+import { fontSize, radius, spacing } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 import { CHECK_TARGETS, createCheck, type Check, type CheckTarget } from '@/types/http';
 
 // One-tap starters for the checks people write most (type less!).
@@ -36,6 +37,8 @@ const PROPERTY_PLACEHOLDER: Partial<Record<CheckTarget, string>> = {
 };
 
 export function ChecksPanel() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const checks = useRequestStore((state) => state.checks);
   const setChecks = useRequestStore((state) => state.setChecks);
 
@@ -156,7 +159,7 @@ export function ChecksPanel() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   container: { gap: spacing.sm },
   hint: { color: colors.textMuted, fontSize: fontSize.sm },
   presets: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
@@ -172,4 +175,4 @@ const styles = StyleSheet.create({
   summary: { flex: 1, color: colors.text, fontSize: fontSize.md, fontWeight: '600' },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   empty: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'center' },
-});
+}));

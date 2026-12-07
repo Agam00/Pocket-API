@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, TextInput, View } from 'react-native';
 
-import { colors, fontSize, radius, spacing } from '@/theme/tokens';
+import { fontSize, radius, spacing } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 
 type SearchBarProps = {
   value: string;
@@ -11,6 +12,8 @@ type SearchBarProps = {
 
 // 🔍 [ text            ✕ ]   The ✕ clears it in one tap.
 export function SearchBar({ value, onChangeText, placeholder = 'Search' }: SearchBarProps) {
+  const styles = useStyles();
+  const { colors, scheme } = useTheme();
   return (
     <View style={styles.container}>
       <Ionicons name="search" size={18} color={colors.textMuted} />
@@ -20,6 +23,7 @@ export function SearchBar({ value, onChangeText, placeholder = 'Search' }: Searc
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor={colors.textMuted}
+        keyboardAppearance={scheme} // iOS: dark keyboard in dark mode
         autoCapitalize="none"
         autoCorrect={false}
         returnKeyType="search"
@@ -39,7 +43,7 @@ export function SearchBar({ value, onChangeText, placeholder = 'Search' }: Searc
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -49,4 +53,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   input: { flex: 1, paddingVertical: spacing.sm, fontSize: fontSize.md, color: colors.text },
-});
+}));

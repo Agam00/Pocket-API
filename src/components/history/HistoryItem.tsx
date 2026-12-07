@@ -2,7 +2,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { HistoryEntry } from '@/features/history/historyRepo';
 import { statusColor } from '@/features/http/statusColor';
-import { colors, fontSize, spacing } from '@/theme/tokens';
+import { fontSize, spacing } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 import { METHOD_COLORS } from '@/types/http';
 import { formatDuration, formatTimeAgo } from '@/utils/format';
 
@@ -20,6 +21,8 @@ type HistoryItemProps = {
 // One row:  GET  https://api.com/users
 //                200 · 246 ms · 2 min ago
 export function HistoryItem({ entry, onPress, onLongPress }: HistoryItemProps) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const { method, url } = entry.request;
 
   return (
@@ -56,7 +59,7 @@ export function HistoryItem({ entry, onPress, onLongPress }: HistoryItemProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -74,4 +77,4 @@ const styles = StyleSheet.create({
   meta: { flexDirection: 'row', gap: spacing.xs },
   status: { fontSize: fontSize.sm, fontWeight: '600' },
   muted: { color: colors.textMuted, fontSize: fontSize.sm },
-});
+}));

@@ -8,11 +8,17 @@ import { DEFAULT_TIMEOUT_MS } from '@/features/http/sendRequest';
 
 export const TIMEOUT_OPTIONS_MS = [10_000, 30_000, 60_000] as const;
 
+// 'system' = follow the phone's light/dark setting.
+export const THEME_PREFERENCES = ['system', 'light', 'dark'] as const;
+export type ThemePreference = (typeof THEME_PREFERENCES)[number];
+
 type SettingsState = {
   timeoutMs: number;
   setTimeoutMs: (timeoutMs: number) => void;
   activeEnvironmentId: number | null; // which environment's {{variables}} are used
   setActiveEnvironmentId: (id: number | null) => void;
+  themePreference: ThemePreference;
+  setThemePreference: (preference: ThemePreference) => void;
 };
 
 export const useSettingsStore = create<SettingsState>()(
@@ -24,6 +30,8 @@ export const useSettingsStore = create<SettingsState>()(
       setTimeoutMs: (timeoutMs) => set({ timeoutMs }),
       activeEnvironmentId: null,
       setActiveEnvironmentId: (activeEnvironmentId) => set({ activeEnvironmentId }),
+      themePreference: 'system',
+      setThemePreference: (themePreference) => set({ themePreference }),
     }),
     {
       name: 'settings', // the key in storage
@@ -32,6 +40,7 @@ export const useSettingsStore = create<SettingsState>()(
       partialize: (state) => ({
         timeoutMs: state.timeoutMs,
         activeEnvironmentId: state.activeEnvironmentId,
+        themePreference: state.themePreference,
       }),
     },
   ),

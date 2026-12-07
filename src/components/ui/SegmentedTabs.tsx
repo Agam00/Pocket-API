@@ -1,6 +1,7 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
-import { colors, fontSize, radius, spacing } from '@/theme/tokens';
+import { fontSize, radius, spacing } from '@/theme/tokens';
+import { makeStyles } from '@/theme/useTheme';
 
 type Option<T extends string> = { value: T; label: string };
 
@@ -16,6 +17,7 @@ export function SegmentedTabs<T extends string>({
   value,
   onChange,
 }: SegmentedTabsProps<T>) {
+  const styles = useStyles();
   return (
     <View style={styles.container} accessibilityRole="tablist">
       {options.map((option) => {
@@ -44,7 +46,7 @@ export function SegmentedTabs<T extends string>({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   container: {
     flexDirection: 'row',
     backgroundColor: colors.surface,
@@ -62,4 +64,4 @@ const styles = StyleSheet.create({
   segmentSelected: { backgroundColor: colors.background },
   text: { fontSize: fontSize.sm, fontWeight: '600', color: colors.textMuted },
   textSelected: { color: colors.text },
-});
+}));

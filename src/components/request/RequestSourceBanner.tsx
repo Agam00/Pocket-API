@@ -1,12 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { selectIsEdited, useRequestStore } from '@/store/requestStore';
-import { colors, fontSize, radius, spacing } from '@/theme/tokens';
+import { fontSize, radius, spacing } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 
 // "📁 Work › Login • edited  ✕": shows which saved request is open, and if it was changed.
 // Renders nothing for a new (unsaved) request.
 export function RequestSourceBanner() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const source = useRequestStore((state) => state.source);
   // A boolean selector: this component re-renders when "edited" flips, not on every keystroke.
   const edited = useRequestStore(selectIsEdited);
@@ -38,7 +41,7 @@ export function RequestSourceBanner() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -50,5 +53,5 @@ const styles = StyleSheet.create({
   },
   text: { flex: 1, color: colors.text, fontSize: fontSize.sm, fontWeight: '600' },
   muted: { color: colors.textMuted, fontWeight: '400' },
-  edited: { color: '#B54708', fontWeight: '600' },
-});
+  edited: { color: colors.warning, fontWeight: '600' },
+}));

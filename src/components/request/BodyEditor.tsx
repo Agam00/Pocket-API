@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 
 import { KeyValueEditor } from '@/components/request/KeyValueEditor';
 import { Chip } from '@/components/ui/Chip';
@@ -7,7 +7,8 @@ import { Input } from '@/components/ui/Input';
 import { QuickKeys } from '@/components/ui/QuickKeys';
 import { formatJson, insertAtSelection, normalizeSmartQuotes } from '@/features/typing/textHelpers';
 import { useCursorInsert } from '@/hooks/useCursorInsert';
-import { colors, fontSize, spacing } from '@/theme/tokens';
+import { fontSize, spacing } from '@/theme/tokens';
+import { makeStyles } from '@/theme/useTheme';
 import { BODY_TYPES, type BodyType, type KeyValue } from '@/types/http';
 
 const BODY_TYPE_LABELS: Record<BodyType, string> = {
@@ -44,6 +45,7 @@ export function BodyEditor({
   formFields,
   onFormFieldsChange,
 }: BodyEditorProps) {
+  const styles = useStyles();
   const [focused, setFocused] = useState(false);
   const [formatError, setFormatError] = useState<string | null>(null);
   const isJson = bodyType === 'json';
@@ -129,7 +131,7 @@ export function BodyEditor({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   container: { gap: spacing.md },
   types: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   hint: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'center' },
@@ -141,4 +143,4 @@ const styles = StyleSheet.create({
     fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }),
     fontSize: fontSize.sm,
   },
-});
+}));

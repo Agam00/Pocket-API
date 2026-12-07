@@ -2,17 +2,20 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { listEnvironments, type Environment } from '@/features/environments/environmentsRepo';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { colors, fontSize, radius, spacing } from '@/theme/tokens';
+import { fontSize, radius, spacing } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 
 // "🌐 Dev ▾" on the Request screen. Tap → choose which environment's variables to use.
 export function EnvironmentPicker() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const activeName = useEnvironmentStore((state) => state.active?.name);
   const [open, setOpen] = useState(false);
 
@@ -40,6 +43,8 @@ export function EnvironmentPicker() {
 }
 
 function EnvironmentDialog({ onClose }: { onClose: () => void }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const db = useSQLiteContext();
   const activeId = useSettingsStore((state) => state.activeEnvironmentId);
   const [environments, setEnvironments] = useState<Environment[] | null>(null);
@@ -111,7 +116,7 @@ function EnvironmentDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   pill: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
@@ -135,4 +140,4 @@ const styles = StyleSheet.create({
   optionText: { color: colors.text, fontSize: fontSize.md },
   hint: { color: colors.textMuted, fontSize: fontSize.sm, marginTop: spacing.sm },
   actions: { flexDirection: 'row', justifyContent: 'flex-end' },
-});
+}));

@@ -1,21 +1,37 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { Chip } from '@/components/ui/Chip';
 import { useEnvironmentStore } from '@/store/environmentStore';
-import { TIMEOUT_OPTIONS_MS, useSettingsStore } from '@/store/settingsStore';
-import { colors, fontSize, spacing } from '@/theme/tokens';
+import {
+  THEME_PREFERENCES,
+  TIMEOUT_OPTIONS_MS,
+  useSettingsStore,
+  type ThemePreference,
+} from '@/store/settingsStore';
+import { fontSize, spacing } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 
 const SOURCE_URL = 'https://github.com/Agam00/Pocket-API';
 // Read from app.json at runtime, so the screen never shows a stale hard-coded version.
 const APP_VERSION = Constants.expoConfig?.version ?? '?';
 
+const THEME_LABELS: Record<ThemePreference, string> = {
+  system: 'System',
+  light: 'Light',
+  dark: 'Dark',
+};
+
 export default function SettingsScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const timeoutMs = useSettingsStore((state) => state.timeoutMs);
   const setTimeoutMs = useSettingsStore((state) => state.setTimeoutMs);
   const activeEnvironment = useEnvironmentStore((state) => state.active?.name);
+  const themePreference = useSettingsStore((state) => state.themePreference);
+  const setThemePreference = useSettingsStore((state) => state.setThemePreference);
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -29,6 +45,21 @@ export default function SettingsScreen() {
               label={`${ms / 1000} s`}
               selected={ms === timeoutMs}
               onPress={() => setTimeoutMs(ms)}
+            />
+          ))}
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.label}>Appearance</Text>
+        <Text style={styles.help}>System follows your phone&apos;s light/dark setting.</Text>
+        <View style={styles.options}>
+          {THEME_PREFERENCES.map((preference) => (
+            <Chip
+              key={preference}
+              label={THEME_LABELS[preference]}
+              selected={preference === themePreference}
+              onPress={() => setThemePreference(preference)}
             />
           ))}
         </View>
@@ -74,7 +105,7 @@ export default function SettingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, gap: spacing.xl },
   section: { gap: spacing.sm },
@@ -84,4 +115,4 @@ const styles = StyleSheet.create({
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   linkText: { flex: 1, gap: 2 },
   pressed: { opacity: 0.6 },
-});
+}));

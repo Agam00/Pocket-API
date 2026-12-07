@@ -6,7 +6,8 @@ import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { summarize, type CheckResult } from '@/features/checks/runChecks';
 import { statusColor } from '@/features/http/statusColor';
 import type { HttpResponse, RequestError } from '@/features/http/types';
-import { colors, fontSize, radius, spacing } from '@/theme/tokens';
+import { fontSize, radius, spacing } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 import { formatBytes, formatDuration } from '@/utils/format';
 
 // Very large bodies make <Text> slow, so we only show the start.
@@ -22,6 +23,8 @@ type ResponseViewProps = {
 };
 
 export function ResponseView({ loading, response, error, checkResults = [] }: ResponseViewProps) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   if (loading) {
     return (
       <View style={styles.center}>
@@ -61,6 +64,8 @@ function ResponsePanel({
   response: HttpResponse;
   checkResults: CheckResult[];
 }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const checks = summarize(checkResults);
   const allPassed = checks.passed === checks.total;
   // A failed check is the most important news: open the Checks tab straight away.
@@ -220,7 +225,7 @@ function prettyBody(text: string, contentType: string): string {
 
 const monospace = Platform.select({ ios: 'Menlo', default: 'monospace' });
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   checkSummary: { fontSize: fontSize.sm, fontWeight: '700' },
   checkRow: { flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.xs },
   checkIcon: { fontSize: fontSize.md },
@@ -257,7 +262,7 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   headerValue: { fontFamily: monospace, fontSize: fontSize.sm, color: colors.textMuted },
-  errorCard: { borderColor: colors.danger, backgroundColor: '#FEF3F2' },
+  errorCard: { borderColor: colors.danger, backgroundColor: colors.dangerSurface },
   errorTitle: { color: colors.danger, fontWeight: '700', fontSize: fontSize.md },
   errorText: { color: colors.text, fontSize: fontSize.sm },
-});
+}));

@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Input } from '@/components/ui/Input';
-import { colors, fontSize, spacing } from '@/theme/tokens';
+import { fontSize, spacing } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 import { createKeyValue, type KeyValue } from '@/types/http';
 
 type KeyValueEditorProps = {
@@ -31,6 +32,8 @@ export function KeyValueEditor({
   suggestKeys,
   secureValues = false,
 }: KeyValueEditorProps) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [revealed, setRevealed] = useState(false);
   // Which row's KEY field has focus (only that row shows suggestions).
   const [focusedKeyRow, setFocusedKeyRow] = useState<string | null>(null);
@@ -127,7 +130,7 @@ export function KeyValueEditor({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   container: { gap: spacing.sm },
   footer: { flexDirection: 'row', gap: spacing.sm },
   rowGroup: { gap: spacing.xs },
@@ -136,4 +139,4 @@ const styles = StyleSheet.create({
   input: { flex: 1 },
   disabled: { opacity: 0.5 },
   empty: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'center' },
-});
+}));

@@ -1,6 +1,7 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, Text } from 'react-native';
 
-import { colors, fontSize, radius, spacing } from '@/theme/tokens';
+import { fontSize, radius, spacing } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 
 type ChipProps = {
   label: string;
@@ -9,7 +10,10 @@ type ChipProps = {
   color?: string; // fill color when selected
 };
 
-export function Chip({ label, selected, onPress, color = colors.primary }: ChipProps) {
+export function Chip({ label, selected, onPress, color }: ChipProps) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const fill = color ?? colors.primary; // default: the theme's primary color
   return (
     <Pressable
       onPress={onPress}
@@ -18,15 +22,15 @@ export function Chip({ label, selected, onPress, color = colors.primary }: ChipP
       accessibilityState={{ selected }}
       style={[
         styles.chip,
-        selected ? { backgroundColor: color, borderColor: color } : styles.unselected,
+        selected ? { backgroundColor: fill, borderColor: fill } : styles.unselected,
       ]}
     >
-      <Text style={[styles.text, { color: selected ? colors.textOnPrimary : color }]}>{label}</Text>
+      <Text style={[styles.text, { color: selected ? colors.textOnPrimary : fill }]}>{label}</Text>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   chip: {
     paddingVertical: spacing.xs + 2,
     paddingHorizontal: spacing.md,
@@ -35,4 +39,4 @@ const styles = StyleSheet.create({
   },
   unselected: { backgroundColor: colors.background, borderColor: colors.border },
   text: { fontSize: fontSize.sm, fontWeight: '700' },
-});
+}));

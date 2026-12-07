@@ -15,7 +15,8 @@ import { applyUrlKey, looksLikeUrl, suggestUrls } from '@/features/typing/textHe
 import { useCursorInsert } from '@/hooks/useCursorInsert';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { useRequestStore } from '@/store/requestStore';
-import { colors, fontSize, radius, spacing } from '@/theme/tokens';
+import { fontSize, radius, spacing } from '@/theme/tokens';
+import { makeStyles } from '@/theme/useTheme';
 import { HTTP_METHODS, METHOD_COLORS } from '@/types/http';
 
 const PASTE = 'Paste';
@@ -29,6 +30,7 @@ type RequestBarProps = {
 
 // Method chips + URL (with suggestions and quick keys) + Send/Cancel.
 export function RequestBar({ loading, onSend, onCancel }: RequestBarProps) {
+  const styles = useStyles();
   // Each selector picks ONE thing. This component re-renders only when the method or the URL
   // changes, not when you type in a header or the body.
   const method = useRequestStore((state) => state.method);
@@ -177,7 +179,7 @@ export function RequestBar({ loading, onSend, onCancel }: RequestBarProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   methods: { gap: spacing.sm },
   urlRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
   urlInput: { flex: 1 },
@@ -197,5 +199,5 @@ const styles = StyleSheet.create({
   suggestionText: { color: colors.text, fontSize: fontSize.sm },
   preview: { color: colors.textMuted, fontSize: fontSize.sm },
   success: { color: colors.success, fontSize: fontSize.sm },
-  warning: { color: '#B54708', fontSize: fontSize.sm },
-});
+  warning: { color: colors.warning, fontSize: fontSize.sm },
+}));

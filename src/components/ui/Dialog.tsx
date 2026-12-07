@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, fontSize, radius, spacing } from '@/theme/tokens';
+import { fontSize, radius, spacing } from '@/theme/tokens';
+import { makeStyles } from '@/theme/useTheme';
 
 type DialogProps = {
   title: string;
@@ -12,6 +13,7 @@ type DialogProps = {
 // A centered card over a dimmed background. Mount it only while it should be open:
 // {open && <Dialog ... />}, so its inputs start fresh every time.
 export function Dialog({ title, onClose, children }: DialogProps) {
+  const styles = useStyles();
   return (
     <Modal
       visible
@@ -39,12 +41,12 @@ export function Dialog({ title, onClose, children }: DialogProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   backdrop: {
     flex: 1,
     justifyContent: 'center',
     padding: spacing.xl,
-    backgroundColor: 'rgba(16, 24, 40, 0.5)',
+    backgroundColor: 'rgba(0, 0, 0, 0.6)', // dims whatever is behind, in both themes
   },
   card: {
     backgroundColor: colors.background,
@@ -53,4 +55,4 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   title: { color: colors.text, fontSize: fontSize.lg, fontWeight: '700' },
-});
+}));
