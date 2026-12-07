@@ -66,6 +66,7 @@
   - [8.4 Dark mode](#84-dark-mode)
 - [Phase 9 — v1.6 "Phone-native & speed"](#phase-9--v16-phone-native--speed)
   - [9.1 Request templates + auto-clean old history](#91-request-templates--auto-clean-old-history)
+  - [9.2 Bulk edit (headers, params, form fields, variables)](#92-bulk-edit-headers-params-form-fields-variables)
 
 ---
 
@@ -4948,6 +4949,60 @@ So every use gets new row objects with new ids; requests made from the same temp
 So the result never depends on when the test runs. Real clocks make date tests flaky.
 
 </details>
+
+---
+
+## 9.2 Bulk edit (headers, params, form fields, variables)
+
+**What we built**
+
+Every key-value list has a **Bulk edit** switch (top right). Bulk mode is one text box:
+
+```
+Accept: application/json
+Authorization: Bearer {{token}}
+# X-Debug: 1          ← "#" (or "//") = a disabled row
+```
+
+Switch back with **Key-value edit**. Not offered for **secrets** (the text box would show them in plain view).
+
+| File                              | Job                               |
+| --------------------------------- | --------------------------------- |
+| `src/features/typing/bulkEdit.ts` | `rowsToText`, `textToRows` (pure) |
+| `KeyValueEditor.tsx`              | The mode switch + text box        |
+
+---
+
+### Idea 1 — Two views of the same data
+
+Rows and text are **two representations of one list**. Converting between them is two pure functions, and the most important test is the **round trip**:
+
+```ts
+textToRows(rowsToText(rows), rows); // must equal rows
+```
+
+Same pattern as cURL import/export (6.1): if A → B → A gives A back, both directions are right.
+
+### Idea 2 — Parsing rules (and their edge cases)
+
+- Split at the **first** `:` so values can contain colons: `Authorization: Bearer a:b`, `Referer: https://x.dev`.
+- No `:`? Use `=` instead (`page=2`), handy when pasting query params.
+- `#` or `//` at the start = disabled row. Blank lines are skipped. `\r\n` (Windows) works too.
+- **Row ids are reused by position**, so React keeps the same row components when you switch back (no flicker, no lost focus).
+
+### Idea 3 — Keep the text while typing
+
+While you type, the text box keeps **its own text** in local state; it is **not** rebuilt from the rows on every keystroke. If it were, typing a blank line (which the parser drops) would make it vanish instantly and the cursor would jump. The rows are updated on every change, the text only when you enter bulk mode. Rule: **don't round-trip the field the user is typing in.**
+
+### Idea 4 — Security wins over convenience
+
+`secureValues` editors (environment **Secrets**) don't show the bulk switch at all: a plain text box would reveal every secret at once. A small decision, but it's the kind interviewers ask about: "where did you choose security over convenience?"
+
+### E2E check
+
+`bulk-edit.yaml` types two lines (one disabled), switches back (Headers (1)), sends to **httpbin.org/headers**, which **echoes** the headers it received, and asserts that only the enabled one arrived. Echo endpoints are great for testing what a client really sends.
+
+Tests now: **286** (+10) and **9** E2E flows.
 
 ---
 
