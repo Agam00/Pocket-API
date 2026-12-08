@@ -16,6 +16,8 @@ import {
   type Environment,
 } from '@/features/environments/environmentsRepo';
 import { deleteSecrets, loadSecrets, saveSecrets } from '@/features/environments/secretsRepo';
+import { shareJsonFile } from '@/features/backup/backupFile';
+import { backupFileName, createBackup } from '@/features/backup/backupFormat';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { fontSize, spacing } from '@/theme/tokens';
@@ -74,6 +76,20 @@ export default function EnvironmentScreen() {
       useEnvironmentStore.getState().setActive({ ...loaded, ...saved }, secrets);
     }
     router.back();
+  }
+
+  // Share THIS environment as a small backup file (same format, so "Import" reads it).
+  // Only its normal variables: secrets never leave the phone.
+  async function handleShare() {
+    try {
+      const backup = createBackup({
+        collections: [],
+        environments: [{ name: name.trim() || 'Environment', variables }],
+      });
+      await shareJsonFile(backupFileName('environment'), JSON.stringify(backup, null, 2));
+    } catch (err) {
+      setError(`Could not share: ${String(err)}`);
+    }
   }
 
   function confirmDelete() {
@@ -160,6 +176,7 @@ export default function EnvironmentScreen() {
 
         <View style={styles.actions}>
           <Button title="Delete" variant="secondary" onPress={confirmDelete} />
+          <Button title="Share" variant="secondary" onPress={handleShare} />
           <Button title="Save" onPress={handleSave} />
         </View>
       </ScrollView>

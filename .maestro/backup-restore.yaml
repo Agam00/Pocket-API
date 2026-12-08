@@ -1,0 +1,56 @@
+# Back up (share sheet opens with the file) and import a backup file from Downloads.
+# SETUP (done by the test runner, not this flow): the file pocket-api-e2e-backup.json must be
+# in the phone's Download folder:
+#   adb push pocket-api-e2e-backup.json /sdcard/Download/
+# It contains the collection "E2E Imported" (1 request) and the environment "E2E Env".
+appId: host.exp.exponent
+name: Backup and import
+# Always remove what the import added, even if a step fails (guarded to our app).
+onFlowComplete:
+  - runFlow: subflows/delete-imported-test-data.yaml
+---
+- runFlow: subflows/open-app.yaml
+
+- tapOn:
+    text: 'Settings'
+    retryTapIfNoChange: true
+- scrollUntilVisible:
+    element: 'Back up to a file'
+
+# ---------- Back up: Android's share sheet opens with our file ----------
+- tapOn: 'Back up to a file'
+- extendedWaitUntil:
+    visible: '.*pocket-api-backup.*\.json'
+    timeout: 10000
+- takeScreenshot: backup-share-sheet
+- back # close the share sheet without sharing
+
+# ---------- Import: pick the file from Downloads ----------
+- tapOn: 'Import from a file'
+- extendedWaitUntil:
+    visible: 'Show roots|Recent'
+    timeout: 10000
+# Android's file picker: search for the file by name (more reliable than its side menu).
+- tapOn: 'Search'
+- inputText: 'pocket-api-e2e'
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: 'pocket-api-e2e-backup.json'
+    timeout: 15000
+- tapOn: 'pocket-api-e2e-backup.json'
+
+# Our app checks the file first and shows what it contains.
+- extendedWaitUntil:
+    visible: 'Import backup?'
+    timeout: 10000
+- assertVisible: '(?s).*1 collection \(1 request\) and 1 environment.*'
+- takeScreenshot: import-confirm
+- tapOn: 'IMPORT'
+- assertVisible: 'Imported'
+- tapOn: 'OK'
+
+# The imported collection is there.
+- tapOn:
+    text: 'Collections'
+    retryTapIfNoChange: true
+- assertVisible: 'E2E Imported.*'

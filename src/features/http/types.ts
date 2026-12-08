@@ -23,6 +23,8 @@ export type HttpResponse = {
   contentType: string;
   bodyText: string; // empty for binary responses (images, files)
   isBinary: boolean;
+  // First bytes of a binary body (image, PDF...), for the hex view and file-type guess.
+  binaryPreview?: Uint8Array;
   durationMs: number;
   sizeBytes: number;
 };

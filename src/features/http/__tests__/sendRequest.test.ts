@@ -1,4 +1,4 @@
-import { isTextContentType, sendRequest } from '../sendRequest';
+import { BINARY_PREVIEW_BYTES, isTextContentType, sendRequest } from '../sendRequest';
 import { NO_AUTH } from '@/types/http';
 
 import { makeConfig } from '../__fixtures__/requests';
@@ -38,6 +38,20 @@ afterEach(() => {
 });
 
 describe('sendRequest', () => {
+  it('keeps only the first 512 bytes of a binary body (for the hex view)', async () => {
+    const big = 'x'.repeat(2000);
+    fetchMock.mockResolvedValue(fakeResponse(200, big, { 'Content-Type': 'image/png' }));
+    const response = await sendRequest(makeConfig());
+    expect(response.isBinary).toBe(true);
+    expect(response.sizeBytes).toBe(2000);
+    expect(response.binaryPreview).toHaveLength(BINARY_PREVIEW_BYTES);
+  });
+
+  it('has no binary preview for text bodies', async () => {
+    fetchMock.mockResolvedValue(fakeResponse(200, '{}', { 'Content-Type': 'application/json' }));
+    expect((await sendRequest(makeConfig())).binaryPreview).toBeUndefined();
+  });
+
   it('calls fetch with the built URL, method, headers and body', async () => {
     fetchMock.mockResolvedValue(
       fakeResponse(201, '{"id":1}', { 'Content-Type': 'application/json' }),

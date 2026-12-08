@@ -1,9 +1,19 @@
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { SearchBar } from '@/components/ui/SearchBar';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
+import { formatMarkup } from '@/features/format/formatMarkup';
+import { detectFileType, hexDump } from '@/features/format/hexDump';
 import { searchText, type Segment } from '@/features/search/searchText';
 import { summarize, type CheckResult } from '@/features/checks/runChecks';
 import { statusColor } from '@/features/http/statusColor';
@@ -14,6 +24,8 @@ import { formatBytes, formatDuration } from '@/utils/format';
 
 // Very large bodies make <Text> slow, so we only show the start.
 const MAX_BODY_CHARS = 50_000;
+// Formatting huge markup on the phone would freeze the screen: show those raw.
+const MAX_FORMAT_CHARS = 300_000;
 
 type ResponseTab = 'body' | 'headers' | 'checks';
 
@@ -153,9 +165,7 @@ function ResponsePanel({
 
       {tab === 'body' &&
         (response.isBinary ? (
-          <Text style={styles.muted}>
-            Binary response ({response.contentType}), {formatBytes(response.sizeBytes)}.
-          </Text>
+          <BinaryBody response={response} />
         ) : body === '' ? (
           <Text style={styles.muted}>Empty body.</Text>
         ) : (
@@ -254,6 +264,35 @@ function BodyWithSearch({
   );
 }
 
+// Binary bodies (images, PDFs, zips): what kind of file it probably is, and its first bytes
+// as a hex dump (offset · hex · printable characters).
+function BinaryBody({ response }: { response: HttpResponse }) {
+  const styles = useStyles();
+  const preview = response.binaryPreview ?? new Uint8Array();
+  const fileType = detectFileType(preview);
+  return (
+    <View style={styles.bodyArea}>
+      <Text style={styles.muted}>
+        Binary response ({response.contentType || 'unknown type'}),{' '}
+        {formatBytes(response.sizeBytes)}.
+      </Text>
+      {fileType && <Text style={styles.fileType}>Looks like a {fileType}.</Text>}
+      {preview.length > 0 && (
+        <>
+          <ScrollView horizontal nestedScrollEnabled>
+            <Text style={styles.code} selectable accessibilityLabel="Hex dump">
+              {hexDump(preview)}
+            </Text>
+          </ScrollView>
+          <Text style={styles.muted}>
+            First {preview.length} of {response.sizeBytes} bytes.
+          </Text>
+        </>
+      )}
+    </View>
+  );
+}
+
 function trimLeadingSpace(segments: Segment[]): Segment[] {
   const [first, ...rest] = segments;
   if (!first || first.match) return segments;
@@ -278,6 +317,9 @@ function prettyBody(text: string, contentType: string): string {
     } catch {
       // Server said JSON but sent something else. Show it raw.
     }
+  } else if (/xml|html/.test(contentType) && text.length <= MAX_FORMAT_CHARS) {
+    // XML / HTML: one tag per line, indented. formatMarkup never throws.
+    result = formatMarkup(text);
   }
   if (result.length > MAX_BODY_CHARS) {
     return `${result.slice(0, MAX_BODY_CHARS)}\n\n… (truncated)`;
@@ -289,6 +331,7 @@ const monospace = Platform.select({ ios: 'Menlo', default: 'monospace' });
 
 const useStyles = makeStyles((colors) => ({
   bodyArea: { gap: spacing.sm },
+  fileType: { color: colors.text, fontSize: fontSize.sm, fontWeight: '600' },
   matchLine: { flexDirection: 'row', gap: spacing.sm },
   lineNumber: { color: colors.textMuted, minWidth: 28, textAlign: 'right' },
   lineText: { flex: 1 },

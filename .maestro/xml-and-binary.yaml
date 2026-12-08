@@ -1,0 +1,45 @@
+# XML responses are indented; binary responses show the file type and a hex dump.
+# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
+appId: host.exp.exponent
+name: Pretty XML and hex view
+---
+- runFlow: subflows/open-app.yaml
+
+# ---------- XML ----------
+- tapOn: 'Request'
+- tapOn: 'New request'
+- runFlow:
+    when:
+      visible: 'Start a new request?'
+    commands:
+      - tapOn: 'NEW REQUEST'
+- tapOn: 'Request URL'
+- inputText: 'https://httpbin.org/xml'
+- hideKeyboard
+- tapOn: 'Send GET request'
+- scrollUntilVisible:
+    element: '(?s).*<slideshow.*'
+    timeout: 20000
+# One tag per line, nested tags indented by 2 spaces:
+- assertVisible: '(?s).*\n  <slide type="all">\n    <title>.*'
+- takeScreenshot: pretty-xml
+
+# ---------- Binary (PNG) ----------
+- scrollUntilVisible:
+    element: 'New request'
+    direction: UP
+- tapOn: 'New request'
+- runFlow:
+    when:
+      visible: 'Start a new request?'
+    commands:
+      - tapOn: 'NEW REQUEST'
+- tapOn: 'Request URL'
+- inputText: 'https://httpbin.org/image/png'
+- hideKeyboard
+- tapOn: 'Send GET request'
+- scrollUntilVisible:
+    element: 'Looks like a PNG image.'
+    timeout: 20000
+- assertVisible: 'Hex dump'
+- takeScreenshot: hex-view

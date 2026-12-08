@@ -68,6 +68,8 @@
   - [9.1 Request templates + auto-clean old history](#91-request-templates--auto-clean-old-history)
   - [9.2 Bulk edit (headers, params, form fields, variables)](#92-bulk-edit-headers-params-form-fields-variables)
   - [9.3 Search inside a response](#93-search-inside-a-response)
+  - [9.4 Pretty XML/HTML + hex view](#94-pretty-xmlhtml--hex-view-for-binary-responses)
+  - [9.5 Backup, restore and environment sharing](#95-backup-restore-and-environment-sharing)
 
 ---
 
@@ -5047,6 +5049,146 @@ At most **200 lines** are rendered (React Native gets slow with thousands of `<T
 The results are computed during render from `body` + `query`. Searching 50 KB with a RegExp takes far less than a millisecond, so there's no need for state, effects or a debounce here (unlike the database search in 6.2).
 
 Tests now: **294** (+8) and **10** E2E flows (`response-search.yaml`).
+
+---
+
+## 9.4 Pretty XML/HTML + hex view for binary responses
+
+**What we built**
+
+- **XML / HTML responses are indented** like JSON: one tag per line, nested tags 2 spaces deeper, short `<tag>text</tag>` on one line. Comments, CDATA, `<?xml ?>` and `<!DOCTYPE>` are kept whole; `<script>`/`<style>` contents are left untouched.
+- **Binary responses** (images, PDFs, zips) show **"Looks like a PNG image"** (from the file's magic bytes) and a **hex dump** of the first 512 bytes.
+
+| File                                  | Job                                     |
+| ------------------------------------- | --------------------------------------- |
+| `src/features/format/formatMarkup.ts` | `tokenizeMarkup` + `formatMarkup`       |
+| `src/features/format/hexDump.ts`      | `hexDump`, `detectFileType`             |
+| `sendRequest.ts`                      | Keeps `binaryPreview` (first 512 bytes) |
+| `ResponseView.tsx`                    | Formats XML/HTML; `BinaryBody`          |
+
+---
+
+### Idea 1 — Tokenizer + printer, again
+
+Same two-step shape as the cURL parser (6.1):
+
+```
+"<a><b>1</b></a>"  →  tokenize →  [open a] [open b] [text 1] [close b] [close a]
+                   →  print    →  <a>\n  <b>1</b>\n</a>
+```
+
+The **tokenizer** knows where things start and end; the **printer** only tracks depth (+1 on open, −1 on close). The tricky parts all live in the tokenizer:
+
+| Case                                    | Why it's tricky              | How                                               |
+| --------------------------------------- | ---------------------------- | ------------------------------------------------- |
+| `<!-- a > b -->`, `<![CDATA[ 1 > 0 ]]>` | Contain `>`                  | Read until their own end marker (`-->`, `]]>`)    |
+| `<br>`, `<img>`, `<meta>`               | HTML "void" tags never close | A set of known void tags = self-closing           |
+| `<script>if (a < b)…</script>`          | Code contains `<`            | Everything up to `</script>` is raw text          |
+| Broken markup                           | Real servers send it         | Never throw: unknown bits are printed as they are |
+
+Plus the **idempotence** test: formatting already-formatted XML must not change it.
+
+### Idea 2 — Magic bytes
+
+Most file formats start with a fixed **signature**:
+
+| Bytes (hex)                 | As text     | Format                        |
+| --------------------------- | ----------- | ----------------------------- |
+| `89 50 4E 47 0D 0A 1A 0A`   | `.PNG....`  | PNG                           |
+| `FF D8 FF`                  |             | JPEG                          |
+| `25 50 44 46`               | `%PDF`      | PDF                           |
+| `50 4B 03 04`               | `PK..`      | ZIP (also .docx, .xlsx, .apk) |
+| `52 49 46 46 … 57 45 42 50` | `RIFF…WEBP` | WebP                          |
+
+The `Content-Type` header _says_ what the server claims; the magic bytes say what the file **really** is. Security tools and file uploaders check exactly this.
+
+### Idea 3 — A hex dump
+
+```
+00000000  89 50 4e 47 0d 0a 1a 0a  .PNG....
+offset    8 bytes in hex           printable characters (others as ".")
+```
+
+8 bytes per line fits a phone (desktop tools use 16). Each byte is 2 hex digits (`padStart(2, '0')`).
+
+### Idea 4 — Keep only what you show
+
+`sendRequest` stores just the **first 512 bytes** of a binary body (`buffer.slice(0, 512)`), not the whole file: a 20 MB image shouldn't sit in memory just to show 64 lines of hex. And huge XML (> 300 KB) is shown raw instead of formatted, so the screen never freezes.
+
+### Verified on real data
+
+- Real pages from httpbin and example.com formatted cleanly (one bug found and fixed: `<head>` with only blank space inside printed on two lines).
+- On the phone: httpbin's XML slideshow indented; httpbin's PNG → "Looks like a PNG image." with `.PNG` and `IHDR` visible in the dump.
+
+Tests now: **314** (+20) and **11** E2E flows (`xml-and-binary.yaml`).
+
+---
+
+## 9.5 Backup, restore and environment sharing
+
+**What we built**
+
+- **Settings → Backup → Back up to a file:** all collections (with their saved requests) and environments, as one JSON file, through Android's **share sheet** (Drive, Gmail, WhatsApp, Files…).
+- **Settings → Backup → Import from a file:** pick a file → it's **checked** → "This adds 1 collection (1 request) and 1 environment. Nothing you have now is deleted" → Import.
+- **Environment screen → Share:** one environment, same file format (so Import reads it too).
+- **Secrets are never included.** They stay encrypted on the phone.
+
+| File                                      | Job                                                         |
+| ----------------------------------------- | ----------------------------------------------------------- |
+| `src/features/backup/backupFormat.ts`     | File format, `createBackup`, strict `parseBackup`           |
+| `src/features/backup/backupRepo.ts`       | `exportAll`, `importBackup` (one transaction), `uniqueName` |
+| `src/features/backup/backupFile.ts`       | Share sheet + file picker (phone-only code)                 |
+| `src/components/backup/BackupSection.tsx` | The Settings section                                        |
+
+New libraries: `expo-sharing`, `expo-document-picker` (+ `expo-file-system`, already there). After installing them: **restart the dev server** (`npx expo start -c`).
+
+---
+
+### Idea 1 — A versioned file format
+
+```json
+{ "app": "pocket-api", "version": 1, "exportedAt": "…", "collections": [...], "environments": [...] }
+```
+
+- `app` = "is this even our file?"
+- `version` = what shape the data has. A file from a **newer** version is refused with "update the app first"; **older** files must keep importing forever. It's the same idea as database migrations (4.1), for files.
+
+### Idea 2 — An imported file is untrusted input
+
+It may be hand-edited, broken, or from another app. So `parseBackup` never passes data straight to the database:
+
+- Every field is checked and **rebuilt**: unknown method → request dropped; unknown body type / auth type / check operator → safe default; non-string values → empty strings.
+- Rows get **new ids** (ids from a file could clash with yours).
+- Unknown extra fields are ignored.
+
+Same rule as SQL injection and shell quoting, at a bigger scale: **validate everything that comes from outside.** A test feeds it deliberately broken data.
+
+### Idea 3 — Import adds, never overwrites; all or nothing
+
+- Name clash → `"Dev (imported)"`, `"Dev (imported 2)"`… Nothing of yours is replaced or deleted.
+- Everything happens in **one transaction**: if anything fails halfway, **nothing** is imported (no half-imported mess). A test forces a failure and checks the collection created before it was rolled back.
+- The user sees **what will be added before** it's added.
+
+### Idea 4 — Local date vs UTC
+
+The first backup file was named `…-2026-12-07.json` on the 8th: `toISOString()` is **UTC**, and at 4:58 am in India it's still the previous day in UTC. File names (and anything a human reads) should use the **local** date (`getFullYear()`, `getMonth()`, `getDate()`). A test checks 1:30 am local time.
+
+### Idea 5 — Expo Go is a sandbox (a real-device bug)
+
+On the phone, import failed with **"Missing READ permission for accessing the file"**:
+
+1. The picker copies the chosen file to `host.exp.exponent/cache/…`, **Expo Go's** cache.
+2. Our project runs **inside** Expo Go and may only read **its own** sandbox folders, so both file-system readers refused it.
+3. Without the copy (`content://` URI), Expo Go didn't come back to the project after picking.
+4. **Fix:** keep the copy, and read it with a **list of readers** (File API → legacy API → `fetch`), using the first that works and reporting every failure otherwise. `fetch` goes through networking, not the file-system sandbox check, and it worked.
+
+In a real installed app the cache folder is the app's own, so the first reader works there. Lessons: **test on a real device** (Jest could never find this), and **when something fails, collect every reason** before guessing.
+
+### Idea 6 — Testing system screens
+
+The share sheet and file picker are Android's own screens, different on every brand. We first ran an **exploratory** flow that only took screenshots, then scripted the real test. The picker's side menu was flaky to tap; its **search** (type the file name) was reliable. The test's input file is put on the phone with `adb push` before the run (documented at the top of `backup-restore.yaml`), and the clean-up removes whatever the import added, even on failure.
+
+Tests now: **326** (+12) and **12** E2E flows (`backup-restore.yaml`).
 
 ---
 
