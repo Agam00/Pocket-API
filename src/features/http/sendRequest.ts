@@ -6,6 +6,8 @@ import { buildUrl } from './buildUrl';
 import { RequestError, type HttpResponse, type RequestConfig } from './types';
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
+// Keep only the start of binary bodies: enough for a hex view, without holding a whole file.
+export const BINARY_PREVIEW_BYTES = 512;
 
 type SendOptions = {
   signal?: AbortSignal; // lets the caller cancel (the Cancel button)
@@ -80,6 +82,7 @@ export async function sendRequest(
       contentType,
       bodyText: isBinary ? '' : new TextDecoder().decode(buffer),
       isBinary,
+      binaryPreview: isBinary ? new Uint8Array(buffer.slice(0, BINARY_PREVIEW_BYTES)) : undefined,
       durationMs,
       sizeBytes: buffer.byteLength,
     };

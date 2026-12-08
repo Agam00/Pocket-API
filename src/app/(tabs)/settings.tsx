@@ -3,6 +3,7 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 
+import { BackupSection } from '@/components/backup/BackupSection';
 import { Chip } from '@/components/ui/Chip';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import {
@@ -102,6 +103,8 @@ export default function SettingsScreen() {
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
       </Pressable>
+
+      <BackupSection />
 
       <View style={styles.section}>
         <Text style={styles.label}>About</Text>
