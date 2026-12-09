@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { ScrollView, Text, View } from 'react-native';
 
 import { Chip } from '@/components/ui/Chip';
@@ -18,6 +19,8 @@ export function TemplatePicker() {
       <Text style={styles.label}>Start from a template</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         <View style={styles.row}>
+          {/* Or start from a request someone shows you as a QR code (F23). */}
+          <Chip label="Scan QR code" selected={false} onPress={() => router.push('/scan-qr')} />
           {REQUEST_TEMPLATES.map((template) => (
             <Chip
               key={template.id}
