@@ -1,7 +1,9 @@
-import { Pressable, Text } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { EDGE, fontSize, fonts, radius, spacing } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
+
+import { Emoji, type EmojiName } from './Emoji';
 
 type ButtonProps = {
   title: string;
@@ -9,6 +11,7 @@ type ButtonProps = {
   variant?: 'primary' | 'secondary' | 'danger';
   disabled?: boolean;
   accessibilityLabel?: string;
+  emoji?: EmojiName; // a 3D emoji before the title
 };
 
 // A "chunky" button (playful UI): a solid, darker EDGE under the button makes it look like a
@@ -21,6 +24,7 @@ export function Button({
   variant = 'primary',
   disabled = false,
   accessibilityLabel,
+  emoji,
 }: ButtonProps) {
   const styles = useStyles();
 
@@ -39,9 +43,12 @@ export function Button({
         disabled && styles.disabled,
       ]}
     >
-      <Text style={[styles.text, variant === 'secondary' ? styles.textSecondary : styles.textOn]}>
-        {title}
-      </Text>
+      <View style={styles.inner}>
+        {emoji && <Emoji name={emoji} size={22} />}
+        <Text style={[styles.text, variant === 'secondary' ? styles.textSecondary : styles.textOn]}>
+          {title}
+        </Text>
+      </View>
     </Pressable>
   );
 }
@@ -65,6 +72,7 @@ const useStyles = makeStyles((colors) => ({
   raised: { borderBottomWidth: EDGE },
   pressed: { borderBottomWidth: 0, marginTop: EDGE },
   disabled: { opacity: 0.5 },
+  inner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   text: { fontSize: fontSize.md, fontFamily: fonts.bold, letterSpacing: 0.3 },
   textOn: { color: colors.textOnPrimary },
   textSecondary: { color: colors.primary },

@@ -22,6 +22,7 @@ import { getRequestSnapshot } from '@/store/requestStore';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
+import { cardStyle } from '@/theme/styles';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 import { formatDuration } from '@/utils/format';
 
@@ -169,6 +170,7 @@ export default function SpeedTestScreen() {
         ) : (
           <Button
             title={`Send ${count} times`}
+            emoji="bolt"
             onPress={start}
             disabled={request.url.trim() === ''}
           />
@@ -257,20 +259,22 @@ const useStyles = makeStyles((colors) => ({
   content: { padding: spacing.lg, gap: spacing.lg, backgroundColor: colors.background },
   request: { color: colors.text, fontSize: fontSize.md },
   method: { fontFamily: fonts.bold },
-  card: {
-    gap: spacing.sm,
-    padding: spacing.lg,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-  },
+  card: { ...cardStyle(colors), gap: spacing.sm, padding: spacing.lg },
   title: { color: colors.text, fontSize: fontSize.lg, fontFamily: fonts.bold },
   label: { color: colors.textMuted, fontSize: fontSize.sm, marginTop: spacing.xs },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   hint: { color: colors.textMuted, fontSize: fontSize.sm },
   error: { color: colors.danger, fontSize: fontSize.sm },
   counts: { color: colors.textMuted, fontSize: fontSize.sm },
-  stats: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.sm },
-  stat: { alignItems: 'center', flex: 1 },
+  stats: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
+  // Small stat tiles (Min · Avg · p95 · Max), like the Stitch design.
+  stat: {
+    alignItems: 'center',
+    flex: 1,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.sm + 4,
+    backgroundColor: colors.surface,
+  },
   statValue: { color: colors.text, fontSize: fontSize.md, fontFamily: fonts.bold },
   statLabel: { color: colors.textMuted, fontSize: fontSize.sm },
 }));

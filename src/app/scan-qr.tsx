@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { Alert, Linking, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
+import { Emoji } from '@/components/ui/Emoji';
 import { LoadingState } from '@/components/ui/ScreenStates';
 import { readScannedText } from '@/features/qr/qr';
 import { useRequestStore } from '@/store/requestStore';
@@ -52,6 +53,9 @@ export default function ScanQrScreen() {
     return (
       <View style={styles.center}>
         {header}
+        <View style={styles.emoji}>
+          <Emoji name="camera" size={96} />
+        </View>
         <Text style={styles.title}>Camera needed</Text>
         <Text style={styles.text}>
           Pocket API uses the camera only to read QR codes. Nothing is recorded or uploaded.
@@ -109,8 +113,14 @@ const useStyles = makeStyles((colors) => ({
     gap: spacing.md,
     backgroundColor: colors.background,
   },
-  title: { color: colors.text, fontSize: fontSize.lg, fontFamily: fonts.bold },
-  text: { color: colors.textMuted, fontSize: fontSize.md },
+  emoji: { alignItems: 'center' },
+  title: {
+    color: colors.text,
+    fontSize: fontSize.xl,
+    fontFamily: fonts.black,
+    textAlign: 'center',
+  },
+  text: { color: colors.textMuted, fontSize: fontSize.md, textAlign: 'center' },
   problem: {
     color: colors.danger,
     fontSize: fontSize.md,

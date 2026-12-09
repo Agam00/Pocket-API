@@ -76,6 +76,7 @@
 - [Phase 10 — Your own app (development build)](#phase-10--your-own-app-development-build)
   - [10.1 First development build with EAS](#101-first-development-build-with-eas)
   - [10.2 Playful UI, part 1: design system](#102-playful-ui-part-1-design-system)
+  - [10.3 Playful UI, part 2: Request screen and friends](#103-playful-ui-part-2-request-screen-and-friends)
 
 ---
 
@@ -5570,6 +5571,37 @@ A design tool shows what looks good. Checking contrast is still our job.
 - Unit tests (360) still pass: the design changed, the logic didn't.
 - We checked **both themes on the real phone** (the dev build) with screenshots: Request, Settings, History empty state, a real response.
 - The E2E flows still target Expo Go (`host.exp.exponent`). Switching them to the dev build (`com.agam00.pocketapi`) is a later step.
+
+---
+
+## 10.3 Playful UI, part 2: Request screen and friends
+
+**What changed**
+
+- Template chips and the Speed test button got 3D emoji (`Chip` and `Button` now take an `emoji` prop).
+- Environment pill: a 3D globe, chunky white pill.
+- Response: chunky card, a big pill badge **"200 OK"**, a rocket while sending, a plug (no connection) or cross (bad request) on errors.
+- Checks: a yellow **🎉 "All 3 checks passed!"** banner, or a coral "1 of 3 checks failed".
+- Dialogs became **bottom sheets** (rounded top, handle bar, above the gesture bar).
+- Speed test: chunky cards and stat tiles. Scan QR permission screen: a big 3D camera.
+
+### Idea 1 — "200" vs "200 OK": HTTP/2 has no reason phrase
+
+On the phone, the badge said only **"200"**. In HTTP/1.1 the status line is `HTTP/1.1 200 OK`. **HTTP/2 and HTTP/3 send only the number**, so `response.statusText` is empty. `statusLabel(status, statusText)` fills in the standard name (`404 Not Found`, `429 Too Many Requests`...) and still prefers the server's own text when there is one. 4 tests.
+
+### Idea 2 — Celebrate, but keep the facts
+
+The banner is the "Duolingo moment", but the test-friendly facts stay: the small `✓ 1/1` keeps its accessibility label "1 of 1 checks passed", and failed checks still open the Checks tab by themselves. A fun UI must never hide the information.
+
+### Idea 3 — Why a bottom sheet
+
+On a big phone the top of the screen is hard to reach with the thumb. A sheet puts the buttons at the bottom. `useSafeAreaInsets().bottom` adds padding so the buttons never sit under Android's gesture bar.
+
+### Idea 4 — UI data vs feature data
+
+Which emoji a template gets (`'get-json' → memo`) is a **UI** detail, so it lives in `TemplatePicker`, not in `templates.ts`. The feature file stays about requests.
+
+Checked on the phone (dev build): template chips, response with the 🎉 banner, Speed test, the Copy-as-code sheet and the QR code inside it. Tests: **364**.
 
 ---
 

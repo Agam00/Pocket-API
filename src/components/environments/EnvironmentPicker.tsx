@@ -10,6 +10,7 @@ import { listEnvironments, type Environment } from '@/features/environments/envi
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
+import { Emoji } from '@/components/ui/Emoji';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 
 // "🌐 Dev ▾" on the Request screen. Tap → choose which environment's variables to use.
@@ -27,11 +28,7 @@ export function EnvironmentPicker() {
         accessibilityLabel={`Environment: ${activeName ?? 'none'}. Change environment`}
         style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
       >
-        <Ionicons
-          name="globe-outline"
-          size={16}
-          color={activeName ? colors.primary : colors.textMuted}
-        />
+        <Emoji name="globe" size={20} />
         <Text style={[styles.pillText, !activeName && styles.muted]}>
           {activeName ?? 'No environment'}
         </Text>
@@ -125,7 +122,10 @@ const useStyles = makeStyles((colors) => ({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs + 2,
     borderRadius: radius.full,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.card,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: colors.borderStrong,
   },
   pressed: { opacity: 0.7 },
   pillText: { color: colors.text, fontSize: fontSize.sm, fontFamily: fonts.semibold },
