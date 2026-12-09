@@ -12,6 +12,7 @@ import { ActiveEnvironmentLoader } from '@/components/environments/ActiveEnviron
 import { HistoryAutoClean } from '@/components/history/HistoryAutoClean';
 import { migrateDb } from '@/db/migrations';
 import { fonts, type Colors } from '@/theme/tokens';
+import { useSettingsHydrated } from '@/store/settingsStore';
 import { useTheme } from '@/theme/useTheme';
 
 // Keep the splash screen up until the fonts are ready, so text never "jumps" from the
@@ -53,10 +54,14 @@ export default function RootLayout() {
     JetBrainsMono_700Bold,
   });
   const fontsReady = fontsLoaded || fontError !== null;
+  // Saved settings (theme, "has seen onboarding"...) load asynchronously. Wait for them too,
+  // so the first screen is the RIGHT one and in the right theme.
+  const settingsReady = useSettingsHydrated();
+  const ready = fontsReady && settingsReady;
 
   useEffect(() => {
-    if (fontsReady) SplashScreen.hideAsync().catch(() => {});
-  }, [fontsReady]);
+    if (ready) SplashScreen.hideAsync().catch(() => {});
+  }, [ready]);
 
   // The window behind the app (seen briefly during screen changes and keyboard animations).
   // Without this, dark mode can "flash" white.
@@ -64,7 +69,7 @@ export default function RootLayout() {
     SystemUI.setBackgroundColorAsync(colors.background).catch(() => {});
   }, [colors.background]);
 
-  if (!fontsReady) return null; // the splash screen is still showing
+  if (!ready) return null; // the splash screen is still showing
 
   return (
     // Opens the database file once for the whole app. onInit (our migrations) finishes before
@@ -78,6 +83,8 @@ export default function RootLayout() {
         <Stack>
           {/* The tab navigator is one screen of the root stack. Hide the stack header: each tab has its own. */}
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          {/* Full screen, and no swipe-back: the only ways out are Skip and Get started. */}
+          <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
         </Stack>
       </ThemeProvider>
     </SQLiteProvider>

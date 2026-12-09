@@ -18,7 +18,7 @@ appId: host.exp.exponent
 
 # Wait until our app OR Expo Go's "developer menu" intro sheet shows up.
 - extendedWaitUntil:
-    visible: 'Request|Continue'
+    visible: 'Request|Continue|Skip'
     timeout: 45000
 
 # Expo Go sometimes covers the app with a one-time "This is the developer menu" sheet.
@@ -37,6 +37,14 @@ appId: host.exp.exponent
       visible: 'Go home'
     commands:
       - pressKey: back
+      - waitForAnimationToEnd
+
+# First launch shows the welcome cards (onboarding). Skip them like a user would.
+- runFlow:
+    when:
+      visible: 'Skip'
+    commands:
+      - tapOn: 'Skip'
       - waitForAnimationToEnd
 
 - assertVisible: 'Request'

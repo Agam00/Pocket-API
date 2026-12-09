@@ -1,8 +1,9 @@
-import { Tabs } from 'expo-router';
+import { Redirect, Tabs } from 'expo-router';
 import { View } from 'react-native';
 
 import { Emoji, type EmojiName } from '@/components/ui/Emoji';
 import { fonts, radius } from '@/theme/tokens';
+import { useSettingsStore } from '@/store/settingsStore';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 
 // Playful tab bar: a 3D emoji per tab. The selected one sits in a soft indigo pill and is a bit
@@ -22,6 +23,11 @@ export default function TabsLayout() {
   // Header backgrounds come from the navigation theme (root _layout).
   const { colors } = useTheme();
   const styles = useStyles();
+  // First launch: show the welcome cards first. (The root layout only renders once the
+  // saved settings are loaded, so this never flashes for returning users.)
+  const hasOnboarded = useSettingsStore((state) => state.hasOnboarded);
+  if (!hasOnboarded) return <Redirect href="/onboarding" />;
+
   return (
     <Tabs
       screenOptions={{
