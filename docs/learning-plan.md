@@ -516,7 +516,7 @@ All the important questions from every phase, in one place. Answers are in the m
 - [ ] F17 Response preview · [ ] F18 OAuth client credentials · [ ] F19 WebSocket · [ ] F20 OpenAPI · [ ] F21 Cookies
 - [ ] F22 Share to app · [ ] F23 QR share · [x] F24 Bulk edit · [x] F25 Templates · [ ] F26 Repeat N times
 - [x] F27 Search response · [x] F28 Pretty XML · [x] F29 Hex view · [ ] F30 Time chart · [x] F31 Backup
-- [x] F32 Env export · [x] F33 Auto-clean history · [ ] F34 Hide secrets · [ ] F35 Widget · [ ] F36 Scheduled checks
+- [x] F32 Env export · [x] F33 Auto-clean history · [x] F34 Hide secrets · [ ] F35 Widget · [ ] F36 Scheduled checks
 
 **Level 3**
 

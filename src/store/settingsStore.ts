@@ -25,6 +25,9 @@ type SettingsState = {
   setThemePreference: (preference: ThemePreference) => void;
   historyRetentionDays: HistoryRetentionDays;
   setHistoryRetentionDays: (days: HistoryRetentionDays) => void;
+  // Black out screenshots/recordings on screens that show secrets.
+  protectSecrets: boolean;
+  setProtectSecrets: (on: boolean) => void;
 };
 
 export const useSettingsStore = create<SettingsState>()(
@@ -40,6 +43,8 @@ export const useSettingsStore = create<SettingsState>()(
       setThemePreference: (themePreference) => set({ themePreference }),
       historyRetentionDays: 0,
       setHistoryRetentionDays: (historyRetentionDays) => set({ historyRetentionDays }),
+      protectSecrets: true, // safe by default
+      setProtectSecrets: (protectSecrets) => set({ protectSecrets }),
     }),
     {
       name: 'settings', // the key in storage
@@ -50,6 +55,7 @@ export const useSettingsStore = create<SettingsState>()(
         activeEnvironmentId: state.activeEnvironmentId,
         themePreference: state.themePreference,
         historyRetentionDays: state.historyRetentionDays,
+        protectSecrets: state.protectSecrets,
       }),
     },
   ),

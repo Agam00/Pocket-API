@@ -70,6 +70,7 @@
   - [9.3 Search inside a response](#93-search-inside-a-response)
   - [9.4 Pretty XML/HTML + hex view](#94-pretty-xmlhtml--hex-view-for-binary-responses)
   - [9.5 Backup, restore and environment sharing](#95-backup-restore-and-environment-sharing)
+  - [9.6 Hide secrets from screenshots](#96-hide-secrets-from-screenshots)
 
 ---
 
@@ -5189,6 +5190,78 @@ In a real installed app the cache folder is the app's own, so the first reader w
 The share sheet and file picker are Android's own screens, different on every brand. We first ran an **exploratory** flow that only took screenshots, then scripted the real test. The picker's side menu was flaky to tap; its **search** (type the file name) was reliable. The test's input file is put on the phone with `adb push` before the run (documented at the top of `backup-restore.yaml`), and the clean-up removes whatever the import added, even on failure.
 
 Tests now: **326** (+12) and **12** E2E flows (`backup-restore.yaml`).
+
+---
+
+## 9.6 Hide secrets from screenshots
+
+**What we built**
+
+- The **environment screen** (the only screen that shows Secrets) now **blocks screenshots and screen recording**. A screenshot of it comes out **black**, and it's also hidden in the "recent apps" preview.
+- **Settings → Protect secrets from screenshots → On / Off.** On by default (the safe choice). Off is for when you really want to screenshot your variables.
+
+| File                             | Job                                                    |
+| -------------------------------- | ------------------------------------------------------ |
+| `src/hooks/useProtectSecrets.ts` | Blocks capture while the screen is focused             |
+| `src/store/settingsStore.ts`     | New saved setting `protectSecrets` (default `true`)    |
+| `src/app/environments/[id].tsx`  | Calls `useProtectSecrets()`: one line                  |
+| `src/app/(tabs)/settings.tsx`    | The On / Off switch                                    |
+| `.maestro/protect-secrets.yaml`  | Phone test: one screenshot with it on, one with it off |
+
+New library: `expo-screen-capture`. After installing it: **restart the dev server** (`npx expo start -c`).
+
+### Idea 1 — Protect only the screen that needs it
+
+Blocking screenshots in the **whole** app would annoy people: they couldn't screenshot a response to send a teammate. So only the screen with secrets is protected. That's the same rule as the masked secret fields and the backups without secrets: **protect the sensitive part, leave the rest easy to use.**
+
+On Android this sets the window flag `FLAG_SECURE`. The system then refuses to capture the screen: screenshots, screen recordings and the recent-apps preview all come out black.
+
+### Idea 2 — "Focused", not "mounted": `useFocusEffect`
+
+In a stack navigator, the screen **below** the top one stays **mounted** (it still exists, just hidden). With `useEffect`, protection would switch on when you open the environment screen, but if that screen ever stayed mounted underneath another one, protection would stay on where it shouldn't.
+
+`useFocusEffect` runs when the screen **comes into view** and cleans up when it **leaves view**:
+
+```ts
+useFocusEffect(
+  useCallback(() => {
+    if (!enabled) return;
+    preventScreenCaptureAsync(SECRETS_CAPTURE_KEY); // screen is visible → block
+    return () => allowScreenCaptureAsync(SECRETS_CAPTURE_KEY); // screen left → allow again
+  }, [enabled]),
+);
+```
+
+The `useCallback` matters: `useFocusEffect` re-runs the effect whenever the function changes. With `[enabled]` it re-runs only when the setting changes (turn it off while the screen is open → the clean-up runs → capture is allowed at once).
+
+### Idea 3 — A key so two screens don't fight
+
+`preventScreenCaptureAsync(key)` / `allowScreenCaptureAsync(key)` take a **key**. Capture stays blocked while **any** key is still active. If another screen blocks capture later, leaving our screen won't accidentally unblock theirs. We use our own key, `'pocket-api-secrets'`.
+
+### Idea 4 — Faking things the test can't have
+
+A Jest test has no phone (no native screen-capture module) and no navigator (no "focus"). So the test fakes both:
+
+- `expo-screen-capture` → `jest.fn()`s, so we can check **what was called, with which key**.
+- `useFocusEffect` → a plain `useEffect` (focus = mount, blur = unmount).
+
+`jest.mock` factories run **before** the imports, so React must be loaded **inside** the factory with `jest.requireActual('react')`. (Using the imported `useEffect` there fails: "out of scope".)
+
+5 tests: on by default · blocks with our key · allows again on leave · does nothing when off · reacts when the setting changes.
+
+### Idea 5 — Testing something that's "invisible"
+
+The plan was to save two screenshots: one black (protected), one normal (unprotected). The real phone run taught us something:
+
+- With protection **on**, Maestro's `takeScreenshot` didn't save a black image. It **failed**: `Screenshot returned null`. Android refuses to hand the picture over at all. That failure is proof it works, but a test can't treat a failing step as a pass.
+- So the protected half is checked from the PC, while the flow waits on that screen:
+  - `adb shell "dumpsys window windows | grep SECURE"` → the app's window flags include **`SECURE`** ✅
+  - `adb exec-out screencap -p` → the app area is **black** ✅ (only the status bar and other apps' floating windows stay visible)
+- The unprotected half stays in the flow: with the switch **Off**, `takeScreenshot` must **succeed**.
+
+Lesson: **a protected screen also protects against your own test tools.** Plan the check around what the tool can actually do. A second lesson from the same run: a **floating video-call window** was on screen and appeared in the adb screenshot. Anything on the phone can end up in test output, so check what's on screen first, and delete stray captures.
+
+The clean-up (`onFlowComplete`) always switches protection back **On**, so a failed run never leaves the phone less safe.
 
 ---
 

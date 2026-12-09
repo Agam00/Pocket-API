@@ -41,6 +41,8 @@ export default function SettingsScreen() {
   const setThemePreference = useSettingsStore((state) => state.setThemePreference);
   const retentionDays = useSettingsStore((state) => state.historyRetentionDays);
   const setRetentionDays = useSettingsStore((state) => state.setHistoryRetentionDays);
+  const protectSecrets = useSettingsStore((state) => state.protectSecrets);
+  const setProtectSecrets = useSettingsStore((state) => state.setProtectSecrets);
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -71,6 +73,18 @@ export default function SettingsScreen() {
               onPress={() => setRetentionDays(days)}
             />
           ))}
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.label}>Protect secrets from screenshots</Text>
+        <Text style={styles.help}>
+          Screens that show secrets come out black in screenshots, screen recordings and the app
+          switcher.
+        </Text>
+        <View style={styles.options}>
+          <Chip label="On" selected={protectSecrets} onPress={() => setProtectSecrets(true)} />
+          <Chip label="Off" selected={!protectSecrets} onPress={() => setProtectSecrets(false)} />
         </View>
       </View>
 

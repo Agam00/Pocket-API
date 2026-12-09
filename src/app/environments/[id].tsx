@@ -18,6 +18,7 @@ import {
 import { deleteSecrets, loadSecrets, saveSecrets } from '@/features/environments/secretsRepo';
 import { shareJsonFile } from '@/features/backup/backupFile';
 import { backupFileName, createBackup } from '@/features/backup/backupFormat';
+import { useProtectSecrets } from '@/hooks/useProtectSecrets';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { fontSize, spacing } from '@/theme/tokens';
@@ -32,6 +33,8 @@ export default function EnvironmentScreen() {
   const environmentId = Number(id);
   const db = useSQLiteContext();
   const headerHeight = useHeaderHeight();
+  // This screen shows Secrets: block screenshots and screen recording while it's open.
+  useProtectSecrets();
 
   // undefined = loading, null = not found
   const [loaded, setLoaded] = useState<Environment | null | undefined>(undefined);
