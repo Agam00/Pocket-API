@@ -77,6 +77,7 @@
   - [10.1 First development build with EAS](#101-first-development-build-with-eas)
   - [10.2 Playful UI, part 1: design system](#102-playful-ui-part-1-design-system)
   - [10.3 Playful UI, part 2: Request screen and friends](#103-playful-ui-part-2-request-screen-and-friends)
+  - [10.4 Onboarding: welcome cards on first launch](#104-onboarding-welcome-cards-on-first-launch)
 
 ---
 
@@ -5602,6 +5603,54 @@ On a big phone the top of the screen is hard to reach with the thumb. A sheet pu
 Which emoji a template gets (`'get-json' → memo`) is a **UI** detail, so it lives in `TemplatePicker`, not in `templates.ts`. The feature file stays about requests.
 
 Checked on the phone (dev build): template chips, response with the 🎉 banner, Speed test, the Copy-as-code sheet and the QR code inside it. Tests: **364**.
+
+---
+
+## 10.4 Onboarding: welcome cards on first launch
+
+**What we built**
+
+- Three swipeable cards the first time the app opens: 🚀 "Send any API request from your phone", 📦 "Save, organise and test your requests", 🔒 "Private by design". Dots show the page; **Skip** and a chunky **Next / Get started**.
+- Finishing saves `hasOnboarded` (settings store), so it never shows again.
+
+| File                              | Job                                                               |
+| --------------------------------- | ----------------------------------------------------------------- |
+| `src/app/onboarding.tsx`          | The pager (`SLIDES` exported for the test)                        |
+| `src/store/settingsStore.ts`      | `hasOnboarded` + `useSettingsHydrated()`                          |
+| `src/app/_layout.tsx`             | Splash waits for fonts AND settings; onboarding screen, no header |
+| `src/app/(tabs)/_layout.tsx`      | `<Redirect href="/onboarding" />` for new users                   |
+| `.maestro/subflows/open-app.yaml` | Taps Skip when the cards appear                                   |
+
+### Idea 1 — Hydration: wait before you decide
+
+The settings are saved in a key-value store, read **asynchronously** when the app starts ("rehydration"). For a moment the store holds the **defaults**, and `hasOnboarded` is `false` for everyone, even returning users. If the tabs decided right away, returning users would see a **flash** of the welcome screen.
+
+Fix: `useSettingsHydrated()` tells us when loading finished, and the root layout keeps the **splash screen** up until both the fonts and the settings are ready. Only then do we pick the first screen.
+
+```ts
+export function useSettingsHydrated(): boolean {
+  return useSyncExternalStore(
+    (onChange) => useSettingsStore.persist.onFinishHydration(onChange), // subscribe
+    () => useSettingsStore.persist.hasHydrated(), // read the current value
+  );
+}
+```
+
+`useSyncExternalStore` is React's official way to read a value that lives **outside** React (here: zustand's persist state) and re-render when it changes.
+
+### Idea 2 — A pager with only a ScrollView
+
+`<ScrollView horizontal pagingEnabled>`: each page is exactly the screen width (`useWindowDimensions().width`), so every swipe snaps to one card. `onMomentumScrollEnd` tells us where it stopped: `page = Math.round(offsetX / width)`. **Next** scrolls by code with `scrollTo({ x: width * (page + 1) })`. No library needed.
+
+### Idea 3 — `router.replace`, not `push`
+
+After **Get started** we `replace` the onboarding screen with the tabs. With `push`, the Back button would bring the welcome cards back. `gestureEnabled: false` also stops a swipe-back on iOS.
+
+### Idea 4 — Remember the tests
+
+A new first screen breaks every E2E flow that expects the Request screen. The shared `open-app` subflow now taps **Skip** when it sees it, so all flows keep working.
+
+Checked on the phone: the 3 cards, Get started, then a full restart goes straight to Request. Tests: **368** (+4).
 
 ---
 

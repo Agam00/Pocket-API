@@ -1,5 +1,6 @@
 import Storage from 'expo-sqlite/kv-store';
 import { create } from 'zustand';
+import { useSyncExternalStore } from 'react';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { DEFAULT_TIMEOUT_MS } from '@/features/http/sendRequest';
@@ -28,6 +29,9 @@ type SettingsState = {
   // Black out screenshots/recordings on screens that show secrets.
   protectSecrets: boolean;
   setProtectSecrets: (on: boolean) => void;
+  // Saw the welcome cards (first launch only).
+  hasOnboarded: boolean;
+  setHasOnboarded: (done: boolean) => void;
 };
 
 export const useSettingsStore = create<SettingsState>()(
@@ -45,6 +49,8 @@ export const useSettingsStore = create<SettingsState>()(
       setHistoryRetentionDays: (historyRetentionDays) => set({ historyRetentionDays }),
       protectSecrets: true, // safe by default
       setProtectSecrets: (protectSecrets) => set({ protectSecrets }),
+      hasOnboarded: false,
+      setHasOnboarded: (hasOnboarded) => set({ hasOnboarded }),
     }),
     {
       name: 'settings', // the key in storage
@@ -56,7 +62,18 @@ export const useSettingsStore = create<SettingsState>()(
         themePreference: state.themePreference,
         historyRetentionDays: state.historyRetentionDays,
         protectSecrets: state.protectSecrets,
+        hasOnboarded: state.hasOnboarded,
       }),
     },
   ),
 );
+
+// Saved settings load ASYNCHRONOUSLY ("hydration"): on the very first render the store still
+// holds the defaults. Anything that decides WHERE to go (e.g. "show onboarding?") must wait
+// for this to be true, or returning users would see a flash of the welcome screen.
+export function useSettingsHydrated(): boolean {
+  return useSyncExternalStore(
+    (onChange) => useSettingsStore.persist.onFinishHydration(onChange),
+    () => useSettingsStore.persist.hasHydrated(),
+  );
+}
