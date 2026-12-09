@@ -73,6 +73,8 @@
   - [9.6 Hide secrets from screenshots](#96-hide-secrets-from-screenshots)
   - [9.7 Speed test: repeat N times + response time chart](#97-speed-test-repeat-n-times--response-time-chart)
   - [9.8 Share a request as a QR code](#98-share-a-request-as-a-qr-code)
+- [Phase 10 — Your own app (development build)](#phase-10--your-own-app-development-build)
+  - [10.1 First development build with EAS](#101-first-development-build-with-eas)
 
 ---
 
@@ -5454,6 +5456,56 @@ Rule of thumb: **state for what the screen shows, refs for what logic needs righ
 - ⚠ Not run on the phone yet when this was merged (the dev server needed a restart). Run `qr-share.yaml` and a manual scan next time.
 
 Tests now: **360** (+10) and **15** E2E flows.
+
+---
+
+# Phase 10 — Your own app (development build)
+
+## 10.1 First development build with EAS
+
+**What we did**
+
+- Updated Expo packages to the latest SDK 58 patches (`npx expo install --fix`) → `npx expo-doctor` 20/20.
+- Added `expo-dev-client`.
+- Created `eas.json` with three build profiles.
+- `eas init` linked the folder to the Expo project `@agam142/pocket-api` (writes `extra.eas.projectId` and `owner` into `app.json`; neither is secret).
+- First cloud build: `eas build --platform android --profile development` → an installable `.apk`.
+
+### Idea 1 — Expo Go vs a development build
+
+|                 | Expo Go                              | Development build                               |
+| --------------- | ------------------------------------ | ----------------------------------------------- |
+| What it is      | Expo's app that runs **any** project | **Your** app: own name, icon, package           |
+| Native code     | Only the modules Expo bundled        | Exactly the modules **your** project uses       |
+| JavaScript      | From the dev server                  | Also from the dev server (live reload the same) |
+| Rebuild needed? | Never                                | Only when **native** things change              |
+
+When do you need a new build? Only when you add or update a library **with native code**, change `app.json` native settings (permissions, plugins, icon), or upgrade the SDK. Changing your own TypeScript never needs a rebuild: the dev server sends it.
+
+Things that only work in your own build: share-into-app (F22), widgets (F35), background tasks (F36). The Expo Go sandbox problems we met (reading a picked file in 9.5) disappear too.
+
+### Idea 2 — The three profiles in `eas.json`
+
+- **development** — `developmentClient: true`: your app + developer tools, loads code from the dev server. APK, installed directly (`distribution: internal`).
+- **preview** — what users will get, no dev tools, the JavaScript is **inside** the app. APK for testers.
+- **production** — for the Play Store: an **`.aab`** (Android App Bundle). Google turns it into small APKs per phone. You can't install an `.aab` directly.
+
+### Idea 3 — Signing: the key that proves it's your app
+
+Android only installs an **update** if it's signed with the **same key** as the installed app. EAS generated a **keystore** and keeps it on Expo's servers. Lose it and you could never update your app (Google's Play App Signing adds a safety net, more on that at release). Never commit a keystore to git.
+
+### Idea 4 — The cloud queue
+
+The free plan builds on shared machines: our first build **waited in the queue for a long time** (late evening) before it even started. Paid plans skip ahead. Plan builds ahead; don't rebuild for JavaScript-only changes.
+
+### Idea 5 — What gets uploaded
+
+EAS uploads the project **like git sees it**: `.gitignore`d files (`node_modules`, `.maestro/output`, `.env`) are left out (1.1 MB here). EAS installs `node_modules` itself on its machine, and runs **prebuild** to generate the `android/` folder there. That's CNG (Continuous Native Generation): we never keep `android/` in the repo.
+
+### Still to do
+
+- `cli.appVersionSource` in `eas.json` (EAS warns it will be required): decide at release (`remote` + `autoIncrement` is the usual choice).
+- Install the APK on the phone, start the dev server for it, and re-run the E2E flows against the app (new `appId`: `com.agam00.pocketapi`).
 
 ---
 
