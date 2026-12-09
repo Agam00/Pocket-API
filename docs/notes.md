@@ -75,6 +75,7 @@
   - [9.8 Share a request as a QR code](#98-share-a-request-as-a-qr-code)
 - [Phase 10 — Your own app (development build)](#phase-10--your-own-app-development-build)
   - [10.1 First development build with EAS](#101-first-development-build-with-eas)
+  - [10.2 Playful UI, part 1: design system](#102-playful-ui-part-1-design-system)
 
 ---
 
@@ -5506,6 +5507,69 @@ EAS uploads the project **like git sees it**: `.gitignore`d files (`node_modules
 
 - `cli.appVersionSource` in `eas.json` (EAS warns it will be required): decide at release (`remote` + `autoIncrement` is the usual choice).
 - Install the APK on the phone, start the dev server for it, and re-run the E2E flows against the app (new `appId`: `com.agam00.pocketapi`).
+
+---
+
+## 10.2 Playful UI, part 1: design system
+
+**What we did**
+
+- Designed all screens in **Google Stitch** (AI design tool) from a written brief (`docs/ui-design-prompt.md`), then picked a new palette: warm cream, indigo, mint, coral, sunny yellow.
+- Built the design system in code, so **every screen changed at once**:
+  - New colors in `src/theme/tokens.ts` (light + dark) and `fills` for pills.
+  - Fonts: **Nunito** (rounded, bold) and **JetBrains Mono** (code), loaded in the root layout.
+  - **Chunky** `Button`, `Chip` and `SegmentedTabs` (a darker bottom "edge").
+  - New pieces: `Card`, `MethodPill`, `StatusBadge`, `Emoji`, and the shared `cardStyle()`.
+  - **3D emoji** (Microsoft Fluent, MIT license) in the tab bar, empty states and Settings.
+- Settings, History and Collections rows became chunky cards.
+
+| File                           | Job                                                   |
+| ------------------------------ | ----------------------------------------------------- |
+| `src/theme/tokens.ts`          | Colors, `fills`, `EDGE`, `fonts`, bigger radius       |
+| `src/theme/styles.ts`          | `cardStyle(colors)`: the chunky card look             |
+| `src/components/ui/Button.tsx` | Chunky button (pressed = moves down, edge disappears) |
+| `src/components/ui/Emoji.tsx`  | `<Emoji name="rocket" size={64} />`                   |
+| `src/components/ui/Card.tsx`   | Card with an emoji + title header                     |
+| `src/components/ui/Pills.tsx`  | `MethodPill`, `StatusBadge`                           |
+| `assets/emoji/`                | 23 Fluent 3D emoji, 128 px, + their MIT license       |
+
+### Idea 1 — Design tokens pay off
+
+Because every component asks for `colors.primary` instead of `'#208AEF'`, changing **one file** recolored the whole app. The only hard-coded colors were in `statusColor` and `METHOD_COLORS`; they now read from `fills` too. This is why we built the theme system in 8.4.
+
+### Idea 2 — The "chunky" 3D button, without 3D
+
+```ts
+raised:  { borderBottomWidth: 4 },               // a darker "edge" under the button
+pressed: { borderBottomWidth: 0, marginTop: 4 },  // moves down, edge gone = pushed in
+```
+
+The total height stays the same (the margin replaces the border), so nothing around the button jumps. For chips with ANY color, the edge is a translucent black border (`rgba(0,0,0,0.18)`): it darkens whatever color is under it.
+
+### Idea 3 — Custom fonts on Android
+
+- `useFonts({...})` loads the font files at startup. `SplashScreen.preventAutoHideAsync()` keeps the splash visible until they're ready, so text never "jumps" from the system font to ours.
+- On Android, `fontWeight: '700'` **can't pick a weight** of a custom font: each weight is its own file. So we choose the **family**: `fontFamily: fonts.bold` (`Nunito_800ExtraBold`). A script replaced all 40 `fontWeight`s.
+- React Navigation has its own theme `fonts`, so headers and tab labels match too.
+
+### Idea 4 — Contrast beats the mock-up
+
+The Stitch colors were pretty but some failed contrast: white on light mint was **2:1**. We measured every pair (WCAG formula) and adjusted:
+
+- Pills with white bold text: at least **3:1** (`fills.mint` `#14A37A`, `fills.orange` `#E07B0C`).
+- Small text colors (muted, success, warning, danger): at least **4.5:1** on cream.
+
+A design tool shows what looks good. Checking contrast is still our job.
+
+### Idea 5 — Images in React Native
+
+`require('../../../assets/emoji/rocket.png')` is resolved when the app is **bundled**: a missing file is a build error, not a blank square. We shrank the 256 px originals to 128 px (270 KB for all 23). The emoji are decorative (`accessible={false}`): the text next to them already says what they mean.
+
+### Idea 6 — Testing a design change
+
+- Unit tests (360) still pass: the design changed, the logic didn't.
+- We checked **both themes on the real phone** (the dev build) with screenshots: Request, Settings, History empty state, a real response.
+- The E2E flows still target Expo Go (`host.exp.exponent`). Switching them to the dev build (`com.agam00.pocketapi`) is a later step.
 
 ---
 

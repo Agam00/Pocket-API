@@ -21,7 +21,7 @@ import { useFocusData } from '@/hooks/useFocusData';
 import { getRequestSnapshot } from '@/store/requestStore';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { fontSize, radius, spacing } from '@/theme/tokens';
+import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 import { formatDuration } from '@/utils/format';
 
@@ -256,14 +256,14 @@ function StatsGrid({ stats }: { stats: TimeStats | null }) {
 const useStyles = makeStyles((colors) => ({
   content: { padding: spacing.lg, gap: spacing.lg, backgroundColor: colors.background },
   request: { color: colors.text, fontSize: fontSize.md },
-  method: { fontWeight: '700' },
+  method: { fontFamily: fonts.bold },
   card: {
     gap: spacing.sm,
     padding: spacing.lg,
     borderRadius: radius.md,
     backgroundColor: colors.surface,
   },
-  title: { color: colors.text, fontSize: fontSize.lg, fontWeight: '700' },
+  title: { color: colors.text, fontSize: fontSize.lg, fontFamily: fonts.bold },
   label: { color: colors.textMuted, fontSize: fontSize.sm, marginTop: spacing.xs },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   hint: { color: colors.textMuted, fontSize: fontSize.sm },
@@ -271,6 +271,6 @@ const useStyles = makeStyles((colors) => ({
   counts: { color: colors.textMuted, fontSize: fontSize.sm },
   stats: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.sm },
   stat: { alignItems: 'center', flex: 1 },
-  statValue: { color: colors.text, fontSize: fontSize.md, fontWeight: '700' },
+  statValue: { color: colors.text, fontSize: fontSize.md, fontFamily: fonts.bold },
   statLabel: { color: colors.textMuted, fontSize: fontSize.sm },
 }));

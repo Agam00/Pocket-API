@@ -17,7 +17,7 @@ import {
 import { filterHistory, HISTORY_FILTERS, type HistoryFilter } from '@/features/search/search';
 import { useFocusData } from '@/hooks/useFocusData';
 import { useRequestStore } from '@/store/requestStore';
-import { fontSize, spacing } from '@/theme/tokens';
+import { fonts, fontSize, spacing } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
 
 export default function HistoryScreen() {
@@ -67,7 +67,7 @@ export default function HistoryScreen() {
   if (entries.length === 0) {
     return (
       <EmptyState
-        icon="time-outline"
+        emoji="clock"
         title="No requests yet"
         subtitle="Every request you send shows up here automatically."
       />
@@ -145,5 +145,5 @@ const useStyles = makeStyles((colors) => ({
     paddingVertical: spacing.md,
   },
   count: { color: colors.textMuted, fontSize: fontSize.sm },
-  clear: { color: colors.danger, fontSize: fontSize.sm, fontWeight: '600' },
+  clear: { color: colors.danger, fontSize: fontSize.sm, fontFamily: fonts.semibold },
 }));

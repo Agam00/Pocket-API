@@ -9,7 +9,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { listEnvironments, type Environment } from '@/features/environments/environmentsRepo';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { fontSize, radius, spacing } from '@/theme/tokens';
+import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 
 // "🌐 Dev ▾" on the Request screen. Tap → choose which environment's variables to use.
@@ -128,7 +128,7 @@ const useStyles = makeStyles((colors) => ({
     backgroundColor: colors.surface,
   },
   pressed: { opacity: 0.7 },
-  pillText: { color: colors.text, fontSize: fontSize.sm, fontWeight: '600' },
+  pillText: { color: colors.text, fontSize: fontSize.sm, fontFamily: fonts.semibold },
   muted: { color: colors.textMuted },
   list: { maxHeight: 280 },
   option: {

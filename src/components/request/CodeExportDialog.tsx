@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import { useMemo, useState } from 'react';
-import { Platform, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
@@ -11,7 +11,7 @@ import { findVariables } from '@/features/environments/variables';
 import { makeQrMatrix } from '@/features/qr/qr';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { getRequestSnapshot } from '@/store/requestStore';
-import { fontSize, radius, spacing } from '@/theme/tokens';
+import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
 
 // "Copy as code": pick a language, see the code, copy it.
@@ -145,7 +145,7 @@ const useStyles = makeStyles((colors) => ({
     padding: spacing.md,
   },
   code: {
-    fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }),
+    fontFamily: fonts.mono,
     fontSize: fontSize.sm,
     color: colors.text,
   },

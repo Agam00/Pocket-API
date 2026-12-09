@@ -16,7 +16,9 @@
         "backgroundColor": "#208AEF"
       },
       "predictiveBackGestureEnabled": false,
-      "permissions": ["android.permission.CAMERA"]
+      "permissions": [
+        "android.permission.CAMERA"
+      ]
     },
     "web": {
       "output": "server",
@@ -44,7 +46,8 @@
           "cameraPermission": "Pocket API uses the camera only to scan QR codes that contain requests.",
           "recordAudioAndroid": false
         }
-      ]
+      ],
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": true,

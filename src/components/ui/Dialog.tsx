@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { fontSize, radius, spacing } from '@/theme/tokens';
+import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
 
 type DialogProps = {
@@ -54,5 +54,5 @@ const useStyles = makeStyles((colors) => ({
     padding: spacing.lg,
     gap: spacing.md,
   },
-  title: { color: colors.text, fontSize: fontSize.lg, fontWeight: '700' },
+  title: { color: colors.text, fontSize: fontSize.lg, fontFamily: fonts.bold },
 }));

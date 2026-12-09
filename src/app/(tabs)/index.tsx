@@ -26,7 +26,7 @@ import { useSendRequest } from '@/features/http/useSendRequest';
 import { getRequestSnapshot, useRequestStore } from '@/store/requestStore';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { fontSize, spacing } from '@/theme/tokens';
+import { fonts, fontSize, spacing } from '@/theme/tokens';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 
 export default function RequestScreen() {
@@ -194,7 +194,7 @@ const useStyles = makeStyles((colors) => ({
   sectionTitle: {
     color: colors.text,
     fontSize: fontSize.lg,
-    fontWeight: '700',
+    fontFamily: fonts.bold,
     marginTop: spacing.md,
   },
 }));

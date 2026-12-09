@@ -1,14 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { SearchBar } from '@/components/ui/SearchBar';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
@@ -18,7 +10,7 @@ import { searchText, type Segment } from '@/features/search/searchText';
 import { summarize, type CheckResult } from '@/features/checks/runChecks';
 import { statusColor } from '@/features/http/statusColor';
 import type { HttpResponse, RequestError } from '@/features/http/types';
-import { fontSize, radius, spacing } from '@/theme/tokens';
+import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 import { formatBytes, formatDuration } from '@/utils/format';
 
@@ -327,16 +319,16 @@ function prettyBody(text: string, contentType: string): string {
   return result;
 }
 
-const monospace = Platform.select({ ios: 'Menlo', default: 'monospace' });
+const monospace = fonts.mono;
 
 const useStyles = makeStyles((colors) => ({
   bodyArea: { gap: spacing.sm },
-  fileType: { color: colors.text, fontSize: fontSize.sm, fontWeight: '600' },
+  fileType: { color: colors.text, fontSize: fontSize.sm, fontFamily: fonts.semibold },
   matchLine: { flexDirection: 'row', gap: spacing.sm },
   lineNumber: { color: colors.textMuted, minWidth: 28, textAlign: 'right' },
   lineText: { flex: 1 },
-  highlight: { backgroundColor: colors.highlight, color: colors.text, fontWeight: '700' },
-  checkSummary: { fontSize: fontSize.sm, fontWeight: '700' },
+  highlight: { backgroundColor: colors.highlight, color: colors.text, fontFamily: fonts.bold },
+  checkSummary: { fontSize: fontSize.sm, fontFamily: fonts.bold },
   checkRow: { flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.xs },
   checkIcon: { fontSize: fontSize.md },
   checkText: { flex: 1, gap: 2 },
@@ -354,8 +346,8 @@ const useStyles = makeStyles((colors) => ({
   meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   spacer: { flex: 1 },
   badge: { borderRadius: radius.sm, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
-  badgeText: { color: colors.textOnPrimary, fontWeight: '700', fontSize: fontSize.sm },
-  copy: { color: colors.primary, fontWeight: '600', fontSize: fontSize.sm },
+  badgeText: { color: colors.textOnPrimary, fontFamily: fonts.bold, fontSize: fontSize.sm },
+  copy: { color: colors.primary, fontFamily: fonts.semibold, fontSize: fontSize.sm },
   copyDisabled: { opacity: 0.4 },
   url: { color: colors.textMuted, fontSize: fontSize.sm, fontFamily: monospace },
   code: { fontFamily: monospace, fontSize: fontSize.sm, color: colors.text },
@@ -366,13 +358,12 @@ const useStyles = makeStyles((colors) => ({
     borderBottomColor: colors.border,
   },
   headerName: {
-    fontFamily: monospace,
+    fontFamily: fonts.monoBold,
     fontSize: fontSize.sm,
-    fontWeight: '700',
     color: colors.text,
   },
   headerValue: { fontFamily: monospace, fontSize: fontSize.sm, color: colors.textMuted },
   errorCard: { borderColor: colors.danger, backgroundColor: colors.dangerSurface },
-  errorTitle: { color: colors.danger, fontWeight: '700', fontSize: fontSize.md },
+  errorTitle: { color: colors.danger, fontFamily: fonts.bold, fontSize: fontSize.md },
   errorText: { color: colors.text, fontSize: fontSize.sm },
 }));

@@ -1,39 +1,34 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
-import type { ComponentProps } from 'react';
+import { View } from 'react-native';
 
-import type { Colors } from '@/theme/tokens';
-import { useTheme } from '@/theme/useTheme';
+import { Emoji, type EmojiName } from '@/components/ui/Emoji';
+import { fonts, radius } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 
-type IconName = ComponentProps<typeof Ionicons>['name'];
-
-type TabIconProps = {
-  focused: boolean;
-  colors: Colors;
-  size: number;
-  filled: IconName;
-  outline: IconName;
-};
-
-// The selected tab shows a filled, blue icon; the others show a grey outline.
-function TabIcon({ focused, size, filled, outline, colors }: TabIconProps) {
+// Playful tab bar: a 3D emoji per tab. The selected one sits in a soft indigo pill and is a bit
+// bigger; the others are faded, so "where am I" is obvious at a glance.
+function TabIcon({ name, focused }: { name: EmojiName; focused: boolean }) {
+  const styles = useStyles();
   return (
-    <Ionicons
-      name={focused ? filled : outline}
-      size={size}
-      color={focused ? colors.primary : colors.textMuted}
-    />
+    <View style={[styles.pill, focused && styles.pillActive]}>
+      <View style={!focused && styles.faded}>
+        <Emoji name={name} size={focused ? 28 : 24} />
+      </View>
+    </View>
   );
 }
 
 export default function TabsLayout() {
-  // Header and tab bar backgrounds come from the navigation theme (root _layout).
+  // Header backgrounds come from the navigation theme (root _layout).
   const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <Tabs
       screenOptions={{
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
+        tabBarStyle: styles.bar,
+        tabBarLabelStyle: styles.label,
         // Hide the tab bar while the keyboard is open, so it isn't pushed up over the inputs.
         tabBarHideOnKeyboard: true,
       }}
@@ -42,62 +37,48 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: 'Request',
-          tabBarIcon: ({ focused, size }) => (
-            <TabIcon
-              focused={focused}
-              size={size}
-              colors={colors}
-              filled="rocket"
-              outline="rocket-outline"
-            />
-          ),
+          tabBarIcon: ({ focused }) => <TabIcon name="rocket" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="collections"
         options={{
           title: 'Collections',
-          tabBarIcon: ({ focused, size }) => (
-            <TabIcon
-              focused={focused}
-              size={size}
-              colors={colors}
-              filled="folder"
-              outline="folder-outline"
-            />
-          ),
+          tabBarIcon: ({ focused }) => <TabIcon name="package" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="history"
         options={{
           title: 'History',
-          tabBarIcon: ({ focused, size }) => (
-            <TabIcon
-              focused={focused}
-              size={size}
-              colors={colors}
-              filled="time"
-              outline="time-outline"
-            />
-          ),
+          tabBarIcon: ({ focused }) => <TabIcon name="clock" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="settings"
         options={{
           title: 'Settings',
-          tabBarIcon: ({ focused, size }) => (
-            <TabIcon
-              focused={focused}
-              size={size}
-              colors={colors}
-              filled="settings"
-              outline="settings-outline"
-            />
-          ),
+          tabBarIcon: ({ focused }) => <TabIcon name="gear" focused={focused} />,
         }}
       />
     </Tabs>
   );
 }
+
+const useStyles = makeStyles((colors) => ({
+  bar: {
+    backgroundColor: colors.card,
+    borderTopWidth: 2,
+    borderTopColor: colors.border,
+  },
+  label: { fontFamily: fonts.bold, fontSize: 11 },
+  pill: {
+    width: 56,
+    height: 34,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pillActive: { backgroundColor: colors.primarySoft },
+  faded: { opacity: 0.55 },
+}));

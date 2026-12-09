@@ -4,6 +4,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 
+import { Card } from '@/components/ui/Card';
 import { shareJsonFile, pickJsonFile } from '@/features/backup/backupFile';
 import {
   backupFileName,
@@ -13,7 +14,7 @@ import {
   type BackupSummary,
 } from '@/features/backup/backupFormat';
 import { exportAll, importBackup } from '@/features/backup/backupRepo';
-import { fontSize, spacing } from '@/theme/tokens';
+import { fonts, fontSize, spacing } from '@/theme/tokens';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 
 export function describeSummary(s: BackupSummary): string {
@@ -23,7 +24,6 @@ export function describeSummary(s: BackupSummary): string {
 
 // Settings → Backup: save everything to a file, or import a file. Secrets are never included.
 export function BackupSection() {
-  const styles = useStyles();
   const db = useSQLiteContext();
   const [busy, setBusy] = useState(false);
 
@@ -74,8 +74,7 @@ export function BackupSection() {
   }
 
   return (
-    <View style={styles.section}>
-      <Text style={styles.label}>Backup</Text>
+    <Card emoji="floppy" title="Backup">
       <Row
         icon="cloud-upload-outline"
         title="Back up to a file"
@@ -90,7 +89,7 @@ export function BackupSection() {
         onPress={handleImport}
         disabled={busy}
       />
-    </View>
+    </Card>
   );
 }
 
@@ -127,11 +126,9 @@ function Row({
 }
 
 const useStyles = makeStyles((colors) => ({
-  section: { gap: spacing.md },
-  label: { color: colors.text, fontSize: fontSize.md, fontWeight: '600' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   pressed: { opacity: 0.6 },
   texts: { flex: 1, gap: 2 },
-  title: { color: colors.text, fontSize: fontSize.md },
+  title: { color: colors.text, fontSize: fontSize.md, fontFamily: fonts.semibold },
   help: { color: colors.textMuted, fontSize: fontSize.sm },
 }));

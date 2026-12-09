@@ -1,8 +1,10 @@
-// 2xx green, 3xx blue, 4xx orange, 5xx red. Used by the response panel and History.
+import { fills } from '@/theme/tokens';
+
+// 2xx mint, 3xx indigo, 4xx orange, 5xx coral. Used by the response panel, History and charts.
 export function statusColor(status: number): string {
-  if (status >= 500) return '#D92D20';
-  if (status >= 400) return '#F79009';
-  if (status >= 300) return '#2E90FA';
-  if (status >= 200) return '#12B76A';
-  return '#667085'; // 1xx / unknown: grey
+  if (status >= 500) return fills.coral;
+  if (status >= 400) return fills.orange;
+  if (status >= 300) return fills.indigo;
+  if (status >= 200) return fills.mint;
+  return fills.grey; // 1xx / unknown
 }

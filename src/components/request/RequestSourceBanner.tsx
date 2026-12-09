@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, Text, View } from 'react-native';
 
 import { selectIsEdited, useRequestStore } from '@/store/requestStore';
-import { fontSize, radius, spacing } from '@/theme/tokens';
+import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 
 // "📁 Work › Login • edited  ✕": shows which saved request is open, and if it was changed.
@@ -51,7 +51,7 @@ const useStyles = makeStyles((colors) => ({
     borderRadius: radius.md,
     backgroundColor: colors.surface,
   },
-  text: { flex: 1, color: colors.text, fontSize: fontSize.sm, fontWeight: '600' },
+  text: { flex: 1, color: colors.text, fontSize: fontSize.sm, fontFamily: fonts.semibold },
   muted: { color: colors.textMuted, fontWeight: '400' },
-  edited: { color: colors.warning, fontWeight: '600' },
+  edited: { color: colors.warning, fontFamily: fonts.semibold },
 }));

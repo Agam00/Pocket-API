@@ -3,7 +3,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 
 import { MoveRequestDialog } from '@/components/collections/MoveRequestDialog';
 import { ActionMenuDialog } from '@/components/ui/ActionMenuDialog';
@@ -20,9 +20,10 @@ import {
 } from '@/features/collections/collectionsRepo';
 import { useFocusData } from '@/hooks/useFocusData';
 import { useRequestStore } from '@/store/requestStore';
-import { fontSize, spacing } from '@/theme/tokens';
+import { fonts, fontSize, spacing } from '@/theme/tokens';
+import { cardStyle } from '@/theme/styles';
+import { MethodPill } from '@/components/ui/Pills';
 import { makeStyles, useTheme } from '@/theme/useTheme';
-import { METHOD_COLORS } from '@/types/http';
 
 // A dynamic route: the file name [id] means the URL /collection/3 gives us id = "3".
 export default function CollectionScreen() {
@@ -98,7 +99,7 @@ export default function CollectionScreen() {
       <>
         {header}
         <EmptyState
-          icon="alert-circle-outline"
+          emoji="search"
           title="Collection not found"
           subtitle="It may have been deleted."
         />
@@ -111,7 +112,7 @@ export default function CollectionScreen() {
       <>
         {header}
         <EmptyState
-          icon="bookmark-outline"
+          emoji="package"
           title="No saved requests"
           subtitle="Open a request in the Request tab and tap the bookmark icon to save it here."
         />
@@ -134,9 +135,7 @@ export default function CollectionScreen() {
             accessibilityHint="Opens this request. Long press for more options."
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}
           >
-            <Text style={[styles.method, { color: METHOD_COLORS[item.request.method] }]}>
-              {item.request.method}
-            </Text>
+            <MethodPill method={item.request.method} small />
             <View style={styles.main}>
               <Text style={styles.name} numberOfLines={1}>
                 {item.name}
@@ -216,18 +215,19 @@ export default function CollectionScreen() {
 
 const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
+  // A chunky card per row (playful UI), with space around it.
   row: {
+    ...cardStyle(colors),
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingHorizontal: spacing.lg,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
   },
   pressed: { backgroundColor: colors.surface },
-  method: { width: 64, fontSize: fontSize.sm, fontWeight: '700' },
   main: { flex: 1, gap: 2 },
-  name: { color: colors.text, fontSize: fontSize.md, fontWeight: '600' },
+  name: { color: colors.text, fontSize: fontSize.md, fontFamily: fonts.semibold },
   url: { color: colors.textMuted, fontSize: fontSize.sm },
 }));

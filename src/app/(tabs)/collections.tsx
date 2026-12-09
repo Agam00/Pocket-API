@@ -3,7 +3,7 @@ import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 
 import { SavedRequestSearchResults } from '@/components/collections/SavedRequestSearchResults';
 import { Button } from '@/components/ui/Button';
@@ -18,7 +18,9 @@ import {
   type Collection,
 } from '@/features/collections/collectionsRepo';
 import { useFocusData } from '@/hooks/useFocusData';
-import { fontSize, spacing } from '@/theme/tokens';
+import { fonts, fontSize, spacing } from '@/theme/tokens';
+import { cardStyle } from '@/theme/styles';
+import { Emoji } from '@/components/ui/Emoji';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 
 // Which name dialog is open (if any).
@@ -91,7 +93,7 @@ export default function CollectionsScreen() {
     return (
       <>
         <EmptyState
-          icon="folder-open-outline"
+          emoji="package"
           title="No collections yet"
           subtitle="Group the requests you use often. Save one from the Request tab with the bookmark icon."
           action={<Button title="New collection" onPress={() => setPrompt({ mode: 'create' })} />}
@@ -123,7 +125,7 @@ export default function CollectionsScreen() {
               accessibilityHint="Opens the collection. Long press to rename or delete."
               style={({ pressed }) => [styles.row, pressed && styles.pressed]}
             >
-              <Ionicons name="folder-outline" size={22} color={colors.primary} />
+              <Emoji name="package" size={36} />
               <View style={styles.main}>
                 <Text style={styles.name} numberOfLines={1}>
                   {item.name}
@@ -155,17 +157,19 @@ const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   searchArea: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   header: { padding: spacing.lg },
+  // A chunky card per row (playful UI), with space around it.
   row: {
+    ...cardStyle(colors),
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingHorizontal: spacing.lg,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
   },
   pressed: { backgroundColor: colors.surface },
   main: { flex: 1, gap: 2 },
-  name: { color: colors.text, fontSize: fontSize.md, fontWeight: '600' },
+  name: { color: colors.text, fontSize: fontSize.md, fontFamily: fonts.semibold },
   muted: { color: colors.textMuted, fontSize: fontSize.sm },
 }));

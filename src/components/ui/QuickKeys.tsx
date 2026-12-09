@@ -1,6 +1,6 @@
 import { Pressable, ScrollView, Text } from 'react-native';
 
-import { fontSize, radius, spacing } from '@/theme/tokens';
+import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
 
 type QuickKeysProps = {
@@ -44,5 +44,5 @@ const useStyles = makeStyles((colors) => ({
     backgroundColor: colors.surface,
   },
   pressed: { backgroundColor: colors.border },
-  label: { color: colors.text, fontSize: fontSize.sm, fontWeight: '600' },
+  label: { color: colors.text, fontSize: fontSize.sm, fontFamily: fonts.semibold },
 }));

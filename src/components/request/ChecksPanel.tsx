@@ -10,7 +10,7 @@ import {
   TARGET_LABELS,
 } from '@/features/checks/runChecks';
 import { useRequestStore } from '@/store/requestStore';
-import { fontSize, radius, spacing } from '@/theme/tokens';
+import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 import { CHECK_TARGETS, createCheck, type Check, type CheckTarget } from '@/types/http';
 
@@ -172,7 +172,7 @@ const useStyles = makeStyles((colors) => ({
   },
   disabled: { opacity: 0.5 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  summary: { flex: 1, color: colors.text, fontSize: fontSize.md, fontWeight: '600' },
+  summary: { flex: 1, color: colors.text, fontSize: fontSize.md, fontFamily: fonts.semibold },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   empty: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'center' },
 }));

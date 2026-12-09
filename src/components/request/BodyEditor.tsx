@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { KeyValueEditor } from '@/components/request/KeyValueEditor';
 import { Chip } from '@/components/ui/Chip';
@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/Input';
 import { QuickKeys } from '@/components/ui/QuickKeys';
 import { formatJson, insertAtSelection, normalizeSmartQuotes } from '@/features/typing/textHelpers';
 import { useCursorInsert } from '@/hooks/useCursorInsert';
-import { fontSize, spacing } from '@/theme/tokens';
+import { fonts, fontSize, spacing } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
 import { BODY_TYPES, type BodyType, type KeyValue } from '@/types/http';
 
@@ -136,11 +136,11 @@ const useStyles = makeStyles((colors) => ({
   types: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   hint: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'center' },
   toolbar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  format: { color: colors.primary, fontSize: fontSize.sm, fontWeight: '600' },
+  format: { color: colors.primary, fontSize: fontSize.sm, fontFamily: fonts.semibold },
   error: { color: colors.danger, fontSize: fontSize.sm },
   textArea: {
     minHeight: 160,
-    fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }),
+    fontFamily: fonts.mono,
     fontSize: fontSize.sm,
   },
 }));
