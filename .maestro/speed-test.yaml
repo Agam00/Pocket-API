@@ -1,0 +1,52 @@
+# Speed test: repeat a request 5 times (F26) and chart its past times from History (F30).
+# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
+appId: host.exp.exponent
+name: Speed test repeats a request and charts History
+---
+- runFlow: subflows/open-app.yaml
+# A URL no other run has used, so History holds exactly the sends made by THIS run.
+- evalScript: ${output.run = String(Math.floor(Math.random() * 1000000))}
+
+- tapOn: 'Request'
+- tapOn: 'New request'
+- runFlow:
+    when:
+      visible: 'Start a new request?'
+    commands:
+      - tapOn: 'NEW REQUEST'
+- tapOn: 'Request URL'
+- inputText: 'https://jsonplaceholder.typicode.com/posts/1?run=${output.run}'
+- hideKeyboard
+
+# One normal send → one History entry for this URL.
+- tapOn: 'Send GET request'
+- extendedWaitUntil:
+    visible: '200.*'
+    timeout: 20000
+
+- tapOn: 'Speed test'
+- extendedWaitUntil:
+    visible: 'From History'
+    timeout: 10000
+- assertVisible: 'The last 1 send, oldest on the left.'
+
+# Repeat 5 times, 3 at once.
+- tapOn: '5'
+- tapOn: '3'
+- tapOn: 'Send 5 times'
+- extendedWaitUntil:
+    visible: '5 OK.*'
+    timeout: 60000
+- assertVisible: 'Min'
+- assertVisible: 'p95'
+- assertVisible: 'Chart of 5 runs'
+- takeScreenshot: speed-test-01-repeated
+
+# Repeat runs are NOT saved to History: still 1 entry after leaving and coming back.
+- back
+- tapOn: 'Speed test'
+- extendedWaitUntil:
+    visible: 'From History'
+    timeout: 10000
+- assertVisible: 'The last 1 send, oldest on the left.'
+- back

@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useNavigation } from 'expo-router';
+import { router, useNavigation } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
@@ -62,7 +62,7 @@ export default function RequestScreen() {
     ]);
   }, [reset]);
 
-  // Put "New", "Copy as code" and "Save" buttons in this tab's header (top right).
+  // Put "New", "Copy as code", "Speed test" and "Save" buttons in this tab's header (top right).
   // useLayoutEffect runs before the screen is painted, so the buttons never "pop in".
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -83,6 +83,14 @@ export default function RequestScreen() {
             accessibilityLabel="Copy request as code"
           >
             <Ionicons name="code-slash-outline" size={22} color={colors.primary} />
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/speed-test')}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Speed test"
+          >
+            <Ionicons name="speedometer-outline" size={22} color={colors.primary} />
           </Pressable>
           <Pressable
             onPress={() => setSaveOpen(true)}

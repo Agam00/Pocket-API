@@ -71,6 +71,7 @@
   - [9.4 Pretty XML/HTML + hex view](#94-pretty-xmlhtml--hex-view-for-binary-responses)
   - [9.5 Backup, restore and environment sharing](#95-backup-restore-and-environment-sharing)
   - [9.6 Hide secrets from screenshots](#96-hide-secrets-from-screenshots)
+  - [9.7 Speed test: repeat N times + response time chart](#97-speed-test-repeat-n-times--response-time-chart)
 
 ---
 
@@ -5262,6 +5263,106 @@ The plan was to save two screenshots: one black (protected), one normal (unprote
 Lesson: **a protected screen also protects against your own test tools.** Plan the check around what the tool can actually do. A second lesson from the same run: a **floating video-call window** was on screen and appeared in the adb screenshot. Anything on the phone can end up in test output, so check what's on screen first, and delete stray captures.
 
 The clean-up (`onFlowComplete`) always switches protection back **On**, so a failed run never leaves the phone less safe.
+
+---
+
+## 9.7 Speed test: repeat N times + response time chart
+
+**What we built**
+
+- **Request screen → speedometer icon → Speed test.** It works on the request that's in the editor right now.
+- **Repeat (F26):** pick **Times** (5 / 10 / 25 / 50) and **At once** (1 / 3 / 5), tap **Send N times**. You get **Min / Avg / p95 / Max**, how many were OK, other statuses, or no response at all, and a **bar chart** with one bar per run that grows live. **Stop** cancels the rest.
+- **From History (F30):** the last 30 sends of the same method + URL, as the same stats and chart, oldest on the left.
+- Repeat runs are **not** saved to History.
+
+| File                                      | Job                                               |
+| ----------------------------------------- | ------------------------------------------------- |
+| `src/features/performance/stats.ts`       | `percentile`, `timeStats`, `summarizeRuns` (pure) |
+| `src/features/performance/runRepeated.ts` | Worker pool: N jobs, at most K at once, stoppable |
+| `src/features/history/historyRepo.ts`     | `listTimings`: past times of one method + URL     |
+| `src/components/performance/BarChart.tsx` | Bar chart made of plain `<View>`s                 |
+| `src/app/speed-test.tsx`                  | The screen                                        |
+| `.maestro/speed-test.yaml`                | Phone test                                        |
+
+No new library, so no dev-server restart this time.
+
+### Idea 1 — Why p95, not just the average
+
+Times from 10 runs: `90, 95, 100, 100, 105, 110, 110, 115, 120, 2000`.
+
+- **Average** ≈ 295 ms. No request actually took that long, because one slow request pulled the average up.
+- **Median (p50)** = 105 ms: half were faster, half slower. That's the "typical" request.
+- **p95** = the time that **95% of requests beat**. It answers "how slow does it get for the unlucky users?" without letting a single fluke decide (that's what **max** shows).
+
+We use the **nearest-rank** method: sort the times, then take the value at position `ceil(p/100 × count)`. With only 10 runs, p95 equals the max (position 9.5 rounds up to 10). It only becomes meaningful with more runs, so the tests use 100 values too.
+
+Real monitoring tools (Grafana, Datadog, load-testing tools) show exactly these: **p50, p95, p99**. Interviewers like this question.
+
+### Idea 2 — The worker pool (limited concurrency)
+
+"Send 25 times, 3 at once" means: never more than 3 requests in flight. The pattern:
+
+```ts
+let next = 0;
+async function worker() {
+  while (next < total && !signal.aborted) {
+    const index = next;
+    next += 1;
+    results[index] = await job(index, signal);
+  }
+}
+await Promise.all([worker(), worker(), worker()]); // 3 workers
+```
+
+- Each worker takes the next job number, runs it, then takes another.
+- `next += 1` is safe without a lock: JavaScript runs **one piece of code at a time**, and nothing else can run between reading `next` and increasing it. Things only interleave at an `await`.
+- `results[index] = ...` keeps results in **start order**, even when job 2 finishes before job 1.
+- **Stop:** abort the signal → workers stop taking new jobs, and requests in flight are cancelled. Cancelled runs aren't counted as errors (the user chose to stop).
+- **Limits:** at most 100 runs and 5 at once. This is a phone, not a load-testing tool. Hammering someone's server can get you rate-limited or blocked.
+
+`Promise.all(requests.map(send))` would start **all of them at once**. That's the thing a pool prevents.
+
+### Idea 3 — Cold vs warm requests (seen on the real phone)
+
+On the phone, the normal send took **576 ms**, and the 5 repeats right after took **97–144 ms**. The first request to a server pays for setting up the connection: the **DNS** lookup (name → IP), the **TCP** connection and the **TLS** handshake (HTTPS). Later requests **reuse** the open connection. That's why "one by one" is the honest way to compare, and why a single measurement means little.
+
+### Idea 4 — Fail fast on a broken request
+
+A bad URL, broken JSON or a missing `{{variable}}` fails **before anything is sent**, and it would fail all 50 runs the same way. So the first such error **stops the whole run** and shows its real message once. Timeouts and network errors are different: they can be random, so they're counted per run ("2 no response").
+
+### Idea 5 — A chart without a chart library
+
+Each bar is a `<View>`:
+
+- The row uses `alignItems: 'flex-end'`, so bars grow up from the bottom.
+- Each bar gets `flex: 1`, so all bars have the same width, however many there are.
+- `height = value / max × 120`, with at least 2 px so a tiny bar stays visible.
+- The average is a dashed line, `position: 'absolute'` at the average's height.
+- No response → a short, faded red stub.
+- A screen reader can't see bars, so the chart has an `accessibilityLabel` ("Chart of 5 runs"). The E2E test uses that label too.
+
+The plan said `react-native-svg`. For bars, flexbox is enough, and it's **one less dependency**. SVG becomes worth it for lines, curves and axes with ticks.
+
+### Idea 6 — Freeze the input
+
+The screen takes a **snapshot** of the request once, when it opens: `useState(getRequestSnapshot)`. Passing the **function** (not its result) means React calls it only on the first render. All runs send exactly the same thing, even if the editor changes behind the screen.
+
+### Idea 7 — Don't flood History
+
+History keeps the newest 500 entries. One "Send 50 times" would push out 50 real entries. So repeat runs are **measurements, not history**. The E2E test checks this: History still shows **1** send after the 5 repeats.
+
+### Idea 8 — The History query: newest N, shown oldest first
+
+```sql
+SELECT ... FROM (
+  SELECT ... FROM history WHERE method = ? AND url = ?
+  ORDER BY created_at DESC LIMIT ?      -- the newest 30
+) ORDER BY created_at ASC                -- back in time order, for left → right
+```
+
+The URL is matched as **typed** (`{{baseUrl}}/users`), so sends from different environments land in the same chart. Tested on a real in-memory SQLite (other URLs and methods excluded, limit keeps the newest, timeouts included as `null`).
+
+Tests now: **350** (+19) and **14** E2E flows (`speed-test.yaml`).
 
 ---
 
