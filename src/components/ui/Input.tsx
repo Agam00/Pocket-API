@@ -32,15 +32,16 @@ export function Input({ style, onFocus, onBlur, ...rest }: TextInputProps) {
 }
 
 const useStyles = makeStyles((colors) => ({
+  // White field on the cream background, with a soft 2px border (playful UI).
   input: {
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: colors.border,
-    borderRadius: radius.md,
+    borderRadius: radius.md - 4,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     fontSize: fontSize.md,
     color: colors.text,
-    backgroundColor: colors.background,
+    backgroundColor: colors.card,
   },
   focused: { borderColor: colors.primary },
 }));

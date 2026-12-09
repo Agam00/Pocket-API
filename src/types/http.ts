@@ -1,3 +1,4 @@
+import { fills } from '@/theme/tokens';
 import { createId } from '@/utils/id';
 
 export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
@@ -5,14 +6,15 @@ export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'O
 // 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS', built from the array above.
 export type HttpMethod = (typeof HTTP_METHODS)[number];
 
+// Bright, solid pills with white text (playful UI): one color per method, the same everywhere.
 export const METHOD_COLORS: Record<HttpMethod, string> = {
-  GET: '#12B76A',
-  POST: '#F79009',
-  PUT: '#2E90FA',
-  PATCH: '#7A5AF8',
-  DELETE: '#F04438',
-  HEAD: '#667085',
-  OPTIONS: '#667085',
+  GET: fills.mint,
+  POST: fills.indigo,
+  PUT: fills.orange,
+  PATCH: fills.purple,
+  DELETE: fills.coral,
+  HEAD: fills.grey,
+  OPTIONS: fills.grey,
 };
 
 // One row of a params / headers / form editor.

@@ -15,7 +15,7 @@ import {
 } from '@/features/environments/environmentsRepo';
 import { useFocusData } from '@/hooks/useFocusData';
 import { useSettingsStore } from '@/store/settingsStore';
-import { fontSize, spacing } from '@/theme/tokens';
+import { fonts, fontSize, spacing } from '@/theme/tokens';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 import { createKeyValue } from '@/types/http';
 
@@ -62,7 +62,7 @@ export default function EnvironmentsScreen() {
       <>
         {header}
         <EmptyState
-          icon="globe-outline"
+          emoji="globe"
           title="No environments yet"
           subtitle={
             'An environment is a set of variables, like {{baseUrl}} and {{token}}. ' +
@@ -153,6 +153,6 @@ const useStyles = makeStyles((colors) => ({
   },
   pressed: { opacity: 0.6 },
   texts: { flex: 1, gap: 2 },
-  name: { color: colors.text, fontSize: fontSize.md, fontWeight: '600' },
+  name: { color: colors.text, fontSize: fontSize.md, fontFamily: fonts.semibold },
   muted: { color: colors.textMuted, fontSize: fontSize.sm },
 }));

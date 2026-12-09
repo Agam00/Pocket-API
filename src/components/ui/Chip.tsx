@@ -1,6 +1,6 @@
 import { Pressable, Text } from 'react-native';
 
-import { fontSize, radius, spacing } from '@/theme/tokens';
+import { fontSize, fonts, radius, spacing } from '@/theme/tokens';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 
 type ChipProps = {
@@ -9,6 +9,11 @@ type ChipProps = {
   onPress: () => void;
   color?: string; // fill color when selected
 };
+
+// A small chunky pill. Selected: solid color with a darker edge. Unselected: a white pill.
+// A custom `color` (e.g. a method color) has no matching "edge" color, so the edge is the same
+// color darkened by a translucent black border: it works for ANY color.
+const CHIP_EDGE = 3;
 
 export function Chip({ label, selected, onPress, color }: ChipProps) {
   const styles = useStyles();
@@ -20,12 +25,15 @@ export function Chip({ label, selected, onPress, color }: ChipProps) {
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected }}
-      style={[
+      style={({ pressed }) => [
         styles.chip,
-        selected ? { backgroundColor: fill, borderColor: fill } : styles.unselected,
+        selected ? { backgroundColor: fill, borderColor: 'rgba(0,0,0,0.18)' } : styles.unselected,
+        pressed ? styles.pressed : styles.raised,
       ]}
     >
-      <Text style={[styles.text, { color: selected ? colors.textOnPrimary : fill }]}>{label}</Text>
+      <Text style={[styles.text, { color: selected ? colors.textOnPrimary : colors.text }]}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -35,8 +43,10 @@ const useStyles = makeStyles((colors) => ({
     paddingVertical: spacing.xs + 2,
     paddingHorizontal: spacing.md,
     borderRadius: radius.full,
-    borderWidth: 1,
+    borderWidth: 1.5,
   },
-  unselected: { backgroundColor: colors.background, borderColor: colors.border },
-  text: { fontSize: fontSize.sm, fontWeight: '700' },
+  unselected: { backgroundColor: colors.card, borderColor: colors.borderStrong },
+  raised: { borderBottomWidth: CHIP_EDGE },
+  pressed: { borderBottomWidth: 1.5, marginTop: CHIP_EDGE - 1.5 },
+  text: { fontSize: fontSize.sm, fontFamily: fonts.bold },
 }));

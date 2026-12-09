@@ -1,6 +1,6 @@
 import { Pressable, Text, View } from 'react-native';
 
-import { fontSize, radius, spacing } from '@/theme/tokens';
+import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
 
 type Option<T extends string> = { value: T; label: string };
@@ -57,11 +57,16 @@ const useStyles = makeStyles((colors) => ({
   segment: {
     flex: 1, // every segment gets an equal share of the width
     paddingVertical: spacing.sm,
-    borderRadius: radius.sm,
+    borderRadius: radius.md - spacing.xs,
     alignItems: 'center',
     paddingHorizontal: 2,
   },
-  segmentSelected: { backgroundColor: colors.background },
-  text: { fontSize: fontSize.sm, fontWeight: '600', color: colors.textMuted },
-  textSelected: { color: colors.text },
+  // Selected = a small chunky indigo pill (darker bottom edge), like the buttons.
+  segmentSelected: {
+    backgroundColor: colors.primary,
+    borderBottomWidth: 3,
+    borderColor: colors.primaryEdge,
+  },
+  text: { fontSize: fontSize.sm, fontFamily: fonts.bold, color: colors.textMuted },
+  textSelected: { color: colors.textOnPrimary },
 }));

@@ -1,5 +1,9 @@
+import { JetBrainsMono_500Medium, JetBrainsMono_700Bold } from '@expo-google-fonts/jetbrains-mono';
+import { Nunito_700Bold, Nunito_800ExtraBold, Nunito_900Black } from '@expo-google-fonts/nunito';
+import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type Theme } from 'expo-router';
 import { SQLiteProvider } from 'expo-sqlite';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect } from 'react';
@@ -7,8 +11,12 @@ import { useEffect } from 'react';
 import { ActiveEnvironmentLoader } from '@/components/environments/ActiveEnvironmentLoader';
 import { HistoryAutoClean } from '@/components/history/HistoryAutoClean';
 import { migrateDb } from '@/db/migrations';
-import type { Colors } from '@/theme/tokens';
+import { fonts, type Colors } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
+
+// Keep the splash screen up until the fonts are ready, so text never "jumps" from the
+// system font to ours. (Runs once, when this file is first loaded.)
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 // Navigation (headers, tab bar, screen backgrounds) gets its colors from a "theme" object.
 // We build it from OUR palette so navigation and screens always match.
@@ -16,6 +24,13 @@ function navigationTheme(scheme: 'light' | 'dark', colors: Colors): Theme {
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   return {
     ...base,
+    // Header titles and tab labels in our rounded font, too.
+    fonts: {
+      regular: { fontFamily: fonts.semibold, fontWeight: 'normal' },
+      medium: { fontFamily: fonts.semibold, fontWeight: 'normal' },
+      bold: { fontFamily: fonts.bold, fontWeight: 'normal' },
+      heavy: { fontFamily: fonts.black, fontWeight: 'normal' },
+    },
     colors: {
       ...base.colors,
       primary: colors.primary,
@@ -29,12 +44,27 @@ function navigationTheme(scheme: 'light' | 'dark', colors: Colors): Theme {
 
 export default function RootLayout() {
   const { scheme, colors } = useTheme();
+  // Load each weight we use (see `fonts` in tokens.ts). fontError: carry on with system fonts.
+  const [fontsLoaded, fontError] = useFonts({
+    Nunito_700Bold,
+    Nunito_800ExtraBold,
+    Nunito_900Black,
+    JetBrainsMono_500Medium,
+    JetBrainsMono_700Bold,
+  });
+  const fontsReady = fontsLoaded || fontError !== null;
+
+  useEffect(() => {
+    if (fontsReady) SplashScreen.hideAsync().catch(() => {});
+  }, [fontsReady]);
 
   // The window behind the app (seen briefly during screen changes and keyboard animations).
   // Without this, dark mode can "flash" white.
   useEffect(() => {
     SystemUI.setBackgroundColorAsync(colors.background).catch(() => {});
   }, [colors.background]);
+
+  if (!fontsReady) return null; // the splash screen is still showing
 
   return (
     // Opens the database file once for the whole app. onInit (our migrations) finishes before

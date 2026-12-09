@@ -21,7 +21,7 @@ import { backupFileName, createBackup } from '@/features/backup/backupFormat';
 import { useProtectSecrets } from '@/hooks/useProtectSecrets';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { fontSize, spacing } from '@/theme/tokens';
+import { fonts, fontSize, spacing } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
 import type { KeyValue } from '@/types/http';
 
@@ -121,7 +121,7 @@ export default function EnvironmentScreen() {
   if (loaded === null) {
     return (
       <EmptyState
-        icon="alert-circle-outline"
+        emoji="search"
         title="Environment not found"
         subtitle="It may have been deleted."
       />
@@ -190,7 +190,7 @@ export default function EnvironmentScreen() {
 const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, gap: spacing.md },
-  label: { color: colors.text, fontSize: fontSize.md, fontWeight: '600' },
+  label: { color: colors.text, fontSize: fontSize.md, fontFamily: fonts.semibold },
   help: { color: colors.textMuted, fontSize: fontSize.sm },
   error: { color: colors.danger, fontSize: fontSize.sm },
   actions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.md },

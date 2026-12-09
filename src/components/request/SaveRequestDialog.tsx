@@ -17,7 +17,7 @@ import {
   type Collection,
 } from '@/features/collections/collectionsRepo';
 import { getRequestSnapshot, useRequestStore } from '@/store/requestStore';
-import { fontSize, spacing } from '@/theme/tokens';
+import { fonts, fontSize, spacing } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
 
 const NEW = 'new' as const;
@@ -193,7 +193,7 @@ export function SaveRequestDialog({ onClose, onSaved }: SaveRequestDialogProps) 
 }
 
 const useStyles = makeStyles((colors) => ({
-  label: { color: colors.text, fontSize: fontSize.sm, fontWeight: '600' },
+  label: { color: colors.text, fontSize: fontSize.sm, fontFamily: fonts.semibold },
   muted: { color: colors.textMuted, fontSize: fontSize.sm },
   chipsBox: { maxHeight: 140 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },

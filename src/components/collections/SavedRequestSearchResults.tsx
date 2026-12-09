@@ -3,7 +3,7 @@ import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import {
   searchSavedRequests,
@@ -11,9 +11,10 @@ import {
 } from '@/features/collections/collectionsRepo';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useRequestStore } from '@/store/requestStore';
-import { fontSize, spacing } from '@/theme/tokens';
+import { fonts, fontSize, spacing } from '@/theme/tokens';
+import { cardStyle } from '@/theme/styles';
+import { MethodPill } from '@/components/ui/Pills';
 import { makeStyles, useTheme } from '@/theme/useTheme';
-import { METHOD_COLORS } from '@/types/http';
 
 // Saved requests from EVERY collection that match the search.
 export function SavedRequestSearchResults({ query }: { query: string }) {
@@ -64,9 +65,7 @@ export function SavedRequestSearchResults({ query }: { query: string }) {
           accessibilityLabel={`${item.name}, in ${item.collectionName}`}
           style={({ pressed }) => [styles.row, pressed && styles.pressed]}
         >
-          <Text style={[styles.method, { color: METHOD_COLORS[item.request.method] }]}>
-            {item.request.method}
-          </Text>
+          <MethodPill method={item.request.method} small />
           <View style={styles.main}>
             <Text style={styles.name} numberOfLines={1}>
               {item.name}
@@ -88,19 +87,20 @@ export function SavedRequestSearchResults({ query }: { query: string }) {
 }
 
 const useStyles = makeStyles((colors) => ({
+  // A chunky card per row (playful UI), with space around it.
   row: {
+    ...cardStyle(colors),
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingHorizontal: spacing.lg,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
   },
   pressed: { backgroundColor: colors.surface },
-  method: { width: 64, fontSize: fontSize.sm, fontWeight: '700' },
   main: { flex: 1, gap: 2 },
-  name: { color: colors.text, fontSize: fontSize.md, fontWeight: '600' },
+  name: { color: colors.text, fontSize: fontSize.md, fontFamily: fonts.semibold },
   meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   muted: { flex: 1, color: colors.textMuted, fontSize: fontSize.sm },
   message: {

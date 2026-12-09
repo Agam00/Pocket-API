@@ -1,9 +1,9 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
-import { fontSize, spacing } from '@/theme/tokens';
+import { Emoji, type EmojiName } from '@/components/ui/Emoji';
+import { fonts, fontSize, spacing } from '@/theme/tokens';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 
 // The full-screen states every data screen needs: loading, error, empty.
@@ -22,6 +22,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
   const styles = useStyles();
   return (
     <View style={styles.center}>
+      <Emoji name="plug" size={88} />
       <Text style={styles.title}>Something went wrong</Text>
       <Text style={styles.subtitle}>{message}</Text>
       <Button title="Try again" onPress={onRetry} />
@@ -30,18 +31,17 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
 }
 
 type EmptyStateProps = {
-  icon: ComponentProps<typeof Ionicons>['name'];
+  emoji: EmojiName; // a big 3D emoji makes an empty screen friendly instead of blank
   title: string;
   subtitle: string;
   action?: ReactNode;
 };
 
-export function EmptyState({ icon, title, subtitle, action }: EmptyStateProps) {
+export function EmptyState({ emoji, title, subtitle, action }: EmptyStateProps) {
   const styles = useStyles();
-  const { colors } = useTheme();
   return (
     <View style={styles.center}>
-      <Ionicons name={icon} size={48} color={colors.textMuted} />
+      <Emoji name={emoji} size={96} />
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.subtitle}>{subtitle}</Text>
       {action}
@@ -58,6 +58,11 @@ const useStyles = makeStyles((colors) => ({
     gap: spacing.sm,
     backgroundColor: colors.background,
   },
-  title: { color: colors.text, fontSize: fontSize.lg, fontWeight: '600', textAlign: 'center' },
+  title: {
+    color: colors.text,
+    fontSize: fontSize.lg,
+    fontFamily: fonts.semibold,
+    textAlign: 'center',
+  },
   subtitle: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'center' },
 }));

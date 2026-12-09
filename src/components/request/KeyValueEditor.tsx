@@ -1,12 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Input } from '@/components/ui/Input';
 import { rowsToText, textToRows } from '@/features/typing/bulkEdit';
-import { fontSize, spacing } from '@/theme/tokens';
+import { fonts, fontSize, spacing } from '@/theme/tokens';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 import { createKeyValue, type KeyValue } from '@/types/http';
 
@@ -180,11 +180,11 @@ export function KeyValueEditor({
 
 const useStyles = makeStyles((colors) => ({
   modeSwitch: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end' },
-  modeText: { color: colors.primary, fontSize: fontSize.sm, fontWeight: '600' },
+  modeText: { color: colors.primary, fontSize: fontSize.sm, fontFamily: fonts.semibold },
   bulkInput: {
     minHeight: 140,
     textAlignVertical: 'top',
-    fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }),
+    fontFamily: fonts.mono,
     fontSize: fontSize.sm,
   },
   container: { gap: spacing.sm },

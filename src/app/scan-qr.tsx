@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { LoadingState } from '@/components/ui/ScreenStates';
 import { readScannedText } from '@/features/qr/qr';
 import { useRequestStore } from '@/store/requestStore';
-import { fontSize, radius, spacing } from '@/theme/tokens';
+import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
 
 // Scan a QR code made by Pocket API (or any QR with a curl command / http link) and load it
@@ -109,7 +109,7 @@ const useStyles = makeStyles((colors) => ({
     gap: spacing.md,
     backgroundColor: colors.background,
   },
-  title: { color: colors.text, fontSize: fontSize.lg, fontWeight: '700' },
+  title: { color: colors.text, fontSize: fontSize.lg, fontFamily: fonts.bold },
   text: { color: colors.textMuted, fontSize: fontSize.md },
   problem: {
     color: colors.danger,

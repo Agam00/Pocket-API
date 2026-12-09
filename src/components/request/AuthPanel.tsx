@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/Input';
 import { authOverrides } from '@/features/http/applyAuth';
 import { findVariables } from '@/features/environments/variables';
 import { useRequestStore } from '@/store/requestStore';
-import { fontSize, spacing } from '@/theme/tokens';
+import { fonts, fontSize, spacing } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
 import { AUTH_TYPES, type AuthType } from '@/types/http';
 
@@ -158,7 +158,7 @@ const useStyles = makeStyles((colors) => ({
   container: { gap: spacing.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   row: { flexDirection: 'row' },
-  label: { color: colors.text, fontSize: fontSize.sm, fontWeight: '600' },
+  label: { color: colors.text, fontSize: fontSize.sm, fontFamily: fonts.semibold },
   hint: { color: colors.textMuted, fontSize: fontSize.sm },
   warning: { color: colors.warning, fontSize: fontSize.sm },
   tip: { color: colors.primary, fontSize: fontSize.sm },
