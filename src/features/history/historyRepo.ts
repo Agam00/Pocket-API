@@ -123,6 +123,45 @@ export async function clearHistory(db: SQLiteDatabase): Promise<void> {
   await db.runAsync('DELETE FROM history');
 }
 
+// ---------- Response time chart (F30) ----------
+
+export type TimingPoint = {
+  durationMs: number | null; // null: no response (timeout, network error)
+  status: number | null;
+  createdAt: number;
+};
+
+// The last `limit` sends of the same method + URL, OLDEST first (a chart reads left → right).
+// The URL is the one typed ({{baseUrl}}/users), so it matches across environments too.
+export async function listTimings(
+  db: SQLiteDatabase,
+  method: string,
+  url: string,
+  limit = 30,
+): Promise<TimingPoint[]> {
+  const rows = await db.getAllAsync<{
+    duration_ms: number | null;
+    status: number | null;
+    created_at: number;
+  }>(
+    // Inner query: the NEWEST `limit` rows. Outer query: put them back in time order.
+    `SELECT duration_ms, status, created_at FROM (
+       SELECT duration_ms, status, created_at FROM history
+       WHERE method = ? AND url = ?
+       ORDER BY created_at DESC
+       LIMIT ?
+     ) ORDER BY created_at ASC`,
+    method,
+    url,
+    limit,
+  );
+  return rows.map((row) => ({
+    durationMs: row.duration_ms,
+    status: row.status,
+    createdAt: row.created_at,
+  }));
+}
+
 // Distinct URLs, most recently used first. Feeds the URL suggestions.
 export async function listRecentUrls(db: SQLiteDatabase, limit = 100): Promise<string[]> {
   const rows = await db.getAllAsync<{ url: string }>(
