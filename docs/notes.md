@@ -72,6 +72,7 @@
   - [9.5 Backup, restore and environment sharing](#95-backup-restore-and-environment-sharing)
   - [9.6 Hide secrets from screenshots](#96-hide-secrets-from-screenshots)
   - [9.7 Speed test: repeat N times + response time chart](#97-speed-test-repeat-n-times--response-time-chart)
+  - [9.8 Share a request as a QR code](#98-share-a-request-as-a-qr-code)
 
 ---
 
@@ -5363,6 +5364,96 @@ SELECT ... FROM (
 The URL is matched as **typed** (`{{baseUrl}}/users`), so sends from different environments land in the same chart. Tested on a real in-memory SQLite (other URLs and methods excluded, limit keeps the newest, timeouts included as `null`).
 
 Tests now: **350** (+19) and **14** E2E flows (`speed-test.yaml`).
+
+---
+
+## 9.8 Share a request as a QR code
+
+**What we built**
+
+- **Copy as code (`</>`) → QR code:** the request drawn as a QR code. Inside is a **curl command**, so any camera app can read it as text too.
+- **Request screen (empty) → Scan QR code:** the camera reads the code and fills in the whole request. You check it and tap Send yourself.
+
+| File                                          | Job                                                          |
+| --------------------------------------------- | ------------------------------------------------------------ |
+| `src/features/qr/qr.ts`                       | `makeQrMatrix`, `qrPath` (drawing), `readScannedText` (safe) |
+| `src/components/ui/QrCode.tsx`                | Draws the grid with `react-native-svg`                       |
+| `src/components/request/CodeExportDialog.tsx` | New "QR code" chip                                           |
+| `src/app/scan-qr.tsx`                         | Camera screen with the permission states                     |
+| `src/components/request/TemplatePicker.tsx`   | "Scan QR code" chip                                          |
+| `app.json`                                    | `expo-camera` plugin: permission text, no microphone         |
+| `.maestro/qr-share.yaml`                      | Phone test (show the QR + open the scanner)                  |
+
+New libraries: `expo-camera`, `react-native-svg` (both in Expo Go), `qrcode` (pure JavaScript). After installing them: **restart the dev server** (`npx expo start -c`).
+
+### Idea 1 — What a QR code is
+
+A square grid of black and white dots ("modules"), 21×21 for the smallest and up to 177×177. The three big squares in the corners are **finder patterns**: they let the camera find the code at any angle. The rest is your text as bits, plus **error correction**: extra data that lets a scratched or blurry code still read. We use level **M** (up to ~15% damage). More correction means less room for text. At M, about 2,300 bytes fit, and a bigger request shows "too big for a QR code" instead of crashing.
+
+The `qrcode` library does the maths and gives us the grid. **We draw it ourselves.**
+
+### Idea 2 — Drawing with SVG
+
+`react-native-svg` draws shapes (paths, rectangles) that stay sharp at any size.
+
+- `viewBox` is in **modules**: one unit = one dot. SVG scales it to 240 px for us.
+- Instead of one `<Rect>` per dot (thousands of views), we build **one path**: `M x y h w v 1 h -w z` draws a w×1 rectangle, and dark neighbours in a row are merged. A test checks `■■□ / □□■` becomes `M0 0h2v1h-2zM2 1h1v1h-1z`.
+- A **quiet zone** (4 blank modules around the code) is required: scanners need it to see where the code starts.
+- Always **black on white**, even in dark mode: scanners expect dark dots on a light background.
+
+For bars (9.7), Views were enough. For thousands of tiny squares, SVG is the right tool: pick the tool by the job.
+
+### Idea 3 — Why the QR holds a curl command
+
+We already had **export to curl** (6.1) and **import from curl**. Re-using them means:
+
+- no new format to design, test or keep compatible,
+- the QR is useful **outside** the app too (a laptop camera shows a curl command you can paste into a terminal),
+- a **round-trip test** proves it: request → curl → scan text → the same request.
+
+`{{variables}}` stay placeholders by default, so **secrets aren't put into the picture**. Anyone who sees your screen could scan it.
+
+### Idea 4 — A scanned code is untrusted input
+
+Anyone can print a QR code and stick it somewhere. So `readScannedText` only accepts:
+
+- a **curl command**, or
+- a plain **http(s) link** (becomes a GET).
+
+Everything else (`javascript:`, `tel:`, Wi-Fi codes, plain text) is **rejected** with a message, and the app **never sends anything by itself**: it only fills in the editor. Same rule as backup import (9.5): **validate everything that comes from outside.**
+
+### Idea 5 — Camera permission, done properly
+
+`useCameraPermissions()` gives `[permission, requestPermission]`. Three states:
+
+1. `permission === null` → still checking → loading.
+2. Not granted → **explain first** ("only to read QR codes, nothing recorded"), then the button shows Android's popup. Asking out of the blue gets more "Deny"s.
+3. `canAskAgain === false` (the user chose "Don't ask again") → Android won't show the popup anymore. The only way is **Settings**, so the button becomes `Linking.openSettings()`.
+
+In `app.json`, the `expo-camera` plugin sets the permission text and `recordAudioAndroid: false`: we never record video, so we don't ask for the **microphone**. Fewer permissions = more trust, and less to explain on the Play Store.
+
+### Idea 6 — Stopping repeated scans: ref vs state
+
+The camera reports the same code **many times per second**. With a `useState` flag, the next few callbacks still see the **old** value (state updates on the next render), so the request could load several times. A `useRef` flag changes **immediately**:
+
+```ts
+const handled = useRef(false);
+function handleScan({ data }) {
+  if (handled.current) return; // the 2nd, 3rd... call stop here at once
+  handled.current = true;
+  ...
+}
+```
+
+Rule of thumb: **state for what the screen shows, refs for what logic needs right now.**
+
+### Testing
+
+- Unit: grid size, finder pattern, "too big", path merging, round-trip, plain links, rejected inputs (10 tests).
+- E2E `qr-share.yaml`: the scanner screen opens, and the QR is drawn in the dialog. Scanning a real code needs a camera pointed at it, so that part is a **manual** test: show the QR on one screen, scan it with the phone.
+- ⚠ Not run on the phone yet when this was merged (the dev server needed a restart). Run `qr-share.yaml` and a manual scan next time.
+
+Tests now: **360** (+10) and **15** E2E flows.
 
 ---
 
