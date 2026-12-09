@@ -2,15 +2,17 @@ import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { Emoji } from '@/components/ui/Emoji';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { formatMarkup } from '@/features/format/formatMarkup';
 import { detectFileType, hexDump } from '@/features/format/hexDump';
 import { searchText, type Segment } from '@/features/search/searchText';
 import { summarize, type CheckResult } from '@/features/checks/runChecks';
-import { statusColor } from '@/features/http/statusColor';
+import { statusColor, statusLabel } from '@/features/http/statusColor';
 import type { HttpResponse, RequestError } from '@/features/http/types';
-import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
+import { EDGE, fonts, fontSize, radius, spacing } from '@/theme/tokens';
+import { cardStyle } from '@/theme/styles';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 import { formatBytes, formatDuration } from '@/utils/format';
 
@@ -33,9 +35,12 @@ export function ResponseView({ loading, response, error, checkResults = [] }: Re
   const { colors } = useTheme();
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator color={colors.primary} />
-        <Text style={styles.muted}>Sending…</Text>
+      <View style={[styles.card, styles.center]}>
+        <Emoji name="rocket" size={64} />
+        <View style={styles.sendingRow}>
+          <ActivityIndicator color={colors.primary} />
+          <Text style={styles.sendingText}>Sending…</Text>
+        </View>
       </View>
     );
   }
@@ -43,6 +48,8 @@ export function ResponseView({ loading, response, error, checkResults = [] }: Re
   if (error) {
     return (
       <View style={[styles.card, styles.errorCard]} accessibilityRole="alert">
+        {/* A plug for "couldn't reach it", a cross for "the request itself is wrong". */}
+        <Emoji name={NO_CONNECTION.has(error.kind) ? 'plug' : 'cross'} size={56} />
         <Text style={styles.errorTitle}>{ERROR_TITLES[error.kind]}</Text>
         <Text style={styles.errorText}>{error.message}</Text>
       </View>
@@ -111,9 +118,7 @@ function ResponsePanel({
     <View style={styles.card}>
       <View style={styles.meta}>
         <View style={[styles.badge, { backgroundColor: statusColor(response.status) }]}>
-          <Text style={styles.badgeText}>
-            {response.status} {response.statusText}
-          </Text>
+          <Text style={styles.badgeText}>{statusLabel(response.status, response.statusText)}</Text>
         </View>
         <Text style={styles.muted}>{formatDuration(response.durationMs)}</Text>
         <Text style={styles.muted}>{formatBytes(response.sizeBytes)}</Text>
@@ -142,6 +147,25 @@ function ResponsePanel({
       <Text style={styles.url} numberOfLines={1}>
         {response.url}
       </Text>
+
+      {/* The Duolingo moment: a happy banner when every check passed, a clear one if not. */}
+      {checks.total > 0 &&
+        (allPassed ? (
+          <View style={[styles.banner, styles.bannerPass]}>
+            <Emoji name="party" size={40} />
+            <Text style={styles.bannerText}>
+              {checks.total === 1 ? 'Your check passed!' : `All ${checks.total} checks passed!`}
+            </Text>
+          </View>
+        ) : (
+          <View style={[styles.banner, styles.bannerFail]}>
+            <Emoji name="cross" size={32} />
+            <Text style={[styles.bannerText, styles.bannerFailText]}>
+              {checks.total - checks.passed} of {checks.total}{' '}
+              {checks.total === 1 ? 'check' : 'checks'} failed
+            </Text>
+          </View>
+        ))}
 
       <SegmentedTabs
         options={[
@@ -291,6 +315,9 @@ function trimLeadingSpace(segments: Segment[]): Segment[] {
   return [{ ...first, text: first.text.trimStart() }, ...rest];
 }
 
+// Errors where the request never reached a server (vs. a problem with the request itself).
+const NO_CONNECTION = new Set<RequestError['kind']>(['network', 'timeout']);
+
 const ERROR_TITLES: Record<RequestError['kind'], string> = {
   'invalid-url': 'Invalid URL',
   'invalid-json': 'Invalid JSON body',
@@ -336,16 +363,31 @@ const useStyles = makeStyles((colors) => ({
   checkActual: { color: colors.danger, fontSize: fontSize.sm },
   center: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.lg },
   muted: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'center' },
-  card: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    padding: spacing.md,
+  card: { ...cardStyle(colors), padding: spacing.md, gap: spacing.md },
+  sendingRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  sendingText: { color: colors.text, fontFamily: fonts.bold, fontSize: fontSize.md },
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 2,
+    borderBottomWidth: EDGE,
   },
+  bannerPass: { backgroundColor: colors.accentSoft, borderColor: colors.accent },
+  bannerFail: { backgroundColor: colors.dangerSurface, borderColor: colors.danger },
+  bannerText: { flex: 1, color: colors.text, fontFamily: fonts.black, fontSize: fontSize.md + 1 },
+  bannerFailText: { color: colors.danger },
   meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   spacer: { flex: 1 },
-  badge: { borderRadius: radius.sm, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
+  badge: {
+    borderRadius: radius.full,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderBottomWidth: 3,
+    borderColor: 'rgba(0,0,0,0.18)',
+  },
   badgeText: { color: colors.textOnPrimary, fontFamily: fonts.bold, fontSize: fontSize.sm },
   copy: { color: colors.primary, fontFamily: fonts.semibold, fontSize: fontSize.sm },
   copyDisabled: { opacity: 0.4 },
@@ -363,7 +405,12 @@ const useStyles = makeStyles((colors) => ({
     color: colors.text,
   },
   headerValue: { fontFamily: monospace, fontSize: fontSize.sm, color: colors.textMuted },
-  errorCard: { borderColor: colors.danger, backgroundColor: colors.dangerSurface },
+  errorCard: {
+    borderColor: colors.danger,
+    borderBottomColor: colors.dangerEdge,
+    backgroundColor: colors.dangerSurface,
+    alignItems: 'center',
+  },
   errorTitle: { color: colors.danger, fontFamily: fonts.bold, fontSize: fontSize.md },
-  errorText: { color: colors.text, fontSize: fontSize.sm },
+  errorText: { color: colors.text, fontSize: fontSize.sm, textAlign: 'center' },
 }));
