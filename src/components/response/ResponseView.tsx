@@ -2,7 +2,6 @@ import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Emoji } from '@/components/ui/Emoji';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { formatMarkup } from '@/features/format/formatMarkup';
@@ -14,6 +13,7 @@ import type { HttpResponse, RequestError } from '@/features/http/types';
 import { EDGE, fonts, fontSize, radius, spacing } from '@/theme/tokens';
 import { cardStyle } from '@/theme/styles';
 import { makeStyles, useTheme } from '@/theme/useTheme';
+import { Character } from '@/components/ui/Character';
 import { formatBytes, formatDuration } from '@/utils/format';
 
 // Very large bodies make <Text> slow, so we only show the start.
@@ -36,7 +36,7 @@ export function ResponseView({ loading, response, error, checkResults = [] }: Re
   if (loading) {
     return (
       <View style={[styles.card, styles.center]}>
-        <Emoji name="rocket" size={64} />
+        <Character who="astronaut" size={80} />
         <View style={styles.sendingRow}>
           <ActivityIndicator color={colors.primary} />
           <Text style={styles.sendingText}>Sending…</Text>
@@ -48,8 +48,8 @@ export function ResponseView({ loading, response, error, checkResults = [] }: Re
   if (error) {
     return (
       <View style={[styles.card, styles.errorCard]} accessibilityRole="alert">
-        {/* A plug for "couldn't reach it", a cross for "the request itself is wrong". */}
-        <Emoji name={NO_CONNECTION.has(error.kind) ? 'plug' : 'cross'} size={56} />
+        {/* The mechanic for "couldn't reach it", the detective for "the request is wrong". */}
+        <Character who={NO_CONNECTION.has(error.kind) ? 'mechanic' : 'detective'} size={80} />
         <Text style={styles.errorTitle}>{ERROR_TITLES[error.kind]}</Text>
         <Text style={styles.errorText}>{error.message}</Text>
       </View>
@@ -57,7 +57,14 @@ export function ResponseView({ loading, response, error, checkResults = [] }: Re
   }
 
   if (!response) {
-    return <Text style={[styles.muted, styles.center]}>Send a request to see the response.</Text>;
+    return (
+      <View style={styles.center}>
+        <Character
+          who="coder"
+          says="Pick a template or type a URL, then tap Send. I'll show the response here."
+        />
+      </View>
+    );
   }
 
   // `key` gives each response a fresh panel: tab and "Copied" state reset on every send.
@@ -152,14 +159,14 @@ function ResponsePanel({
       {checks.total > 0 &&
         (allPassed ? (
           <View style={[styles.banner, styles.bannerPass]}>
-            <Emoji name="party" size={40} />
+            <Character who="hero" size={56} />
             <Text style={styles.bannerText}>
               {checks.total === 1 ? 'Your check passed!' : `All ${checks.total} checks passed!`}
             </Text>
           </View>
         ) : (
           <View style={[styles.banner, styles.bannerFail]}>
-            <Emoji name="cross" size={32} />
+            <Character who="detective" size={48} />
             <Text style={[styles.bannerText, styles.bannerFailText]}>
               {checks.total - checks.passed} of {checks.total}{' '}
               {checks.total === 1 ? 'check' : 'checks'} failed

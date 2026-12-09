@@ -24,6 +24,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
 import { cardStyle } from '@/theme/styles';
 import { makeStyles, useTheme } from '@/theme/useTheme';
+import { Character } from '@/components/ui/Character';
 import { formatDuration } from '@/utils/format';
 
 const COUNTS = [5, 10, 25, 50];
@@ -126,6 +127,8 @@ export default function SpeedTestScreen() {
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <Stack.Screen options={{ title: 'Speed test' }} />
+
+      <Character who="scientist" says="Let's measure how fast this API really is!" />
 
       <Text style={styles.request} numberOfLines={2}>
         <Text style={styles.method}>{request.method} </Text>

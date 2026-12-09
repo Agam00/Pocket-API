@@ -13,27 +13,27 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui/Button';
-import { Emoji, type EmojiName } from '@/components/ui/Emoji';
+import { Character, type CharacterName } from '@/components/ui/Character';
 import { useSettingsStore } from '@/store/settingsStore';
 import { fontSize, fonts, radius, spacing } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
 
-type Slide = { emoji: EmojiName; title: string; text: string };
+type Slide = { character: CharacterName; title: string; text: string };
 
 // Exported so a test can check the content without rendering a pager.
 export const SLIDES: Slide[] = [
   {
-    emoji: 'rocket',
+    character: 'astronaut',
     title: 'Send any API request from your phone',
     text: 'GET, POST, headers, JSON, auth. Test endpoints, check status codes and timing anywhere.',
   },
   {
-    emoji: 'package',
+    character: 'teacher',
     title: 'Save, organise and test your requests',
     text: 'Collections, history, environments like {{baseUrl}}, and checks that pass or fail.',
   },
   {
-    emoji: 'lock',
+    character: 'ninja',
     title: 'Private by design',
     text: 'No account, no cloud. Everything stays on this phone, and secrets are encrypted.',
   },
@@ -86,7 +86,7 @@ export default function OnboardingScreen() {
         {SLIDES.map((slide) => (
           <View key={slide.title} style={[styles.slide, { width }]}>
             <View style={styles.bubble}>
-              <Emoji name={slide.emoji} size={150} />
+              <Character who={slide.character} size={170} />
             </View>
             <Text style={styles.title} accessibilityRole="header">
               {slide.title}

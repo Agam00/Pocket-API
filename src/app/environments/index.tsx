@@ -63,6 +63,7 @@ export default function EnvironmentsScreen() {
         {header}
         <EmptyState
           emoji="globe"
+          character="coder"
           title="No environments yet"
           subtitle={
             'An environment is a set of variables, like {{baseUrl}} and {{token}}. ' +

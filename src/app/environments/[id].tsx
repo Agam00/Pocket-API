@@ -23,6 +23,7 @@ import { useEnvironmentStore } from '@/store/environmentStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { fonts, fontSize, spacing } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
+import { Character } from '@/components/ui/Character';
 import type { KeyValue } from '@/types/http';
 
 // Edit one environment: its name and its variables. Changes are kept in local state until
@@ -122,6 +123,7 @@ export default function EnvironmentScreen() {
     return (
       <EmptyState
         emoji="search"
+        character="detective"
         title="Environment not found"
         subtitle="It may have been deleted."
       />
@@ -161,6 +163,11 @@ export default function EnvironmentScreen() {
         />
 
         <Text style={styles.label}>Secrets 🔒</Text>
+        <Character
+          who="ninja"
+          size={64}
+          says="I keep these hidden: encrypted on this phone, never in backups or screenshots."
+        />
         <Text style={styles.help}>
           For tokens, passwords and API keys. Used exactly like variables ({'{{token}}'}), but
           encrypted on this phone and never written to the app database. History and collections

@@ -44,10 +44,10 @@ describe('useSettingsHydrated', () => {
 });
 
 describe('onboarding slides', () => {
-  it('three cards, each with an emoji, a title and a text', () => {
+  it('three cards, each with a character, a title and a text', () => {
     expect(SLIDES).toHaveLength(3);
     for (const slide of SLIDES) {
-      expect(slide.emoji).toBeTruthy();
+      expect(slide.character).toBeTruthy();
       expect(slide.title.length).toBeGreaterThan(0);
       expect(slide.text.length).toBeGreaterThan(0);
     }

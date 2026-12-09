@@ -78,6 +78,7 @@
   - [10.2 Playful UI, part 1: design system](#102-playful-ui-part-1-design-system)
   - [10.3 Playful UI, part 2: Request screen and friends](#103-playful-ui-part-2-request-screen-and-friends)
   - [10.4 Onboarding: welcome cards on first launch](#104-onboarding-welcome-cards-on-first-launch)
+  - [10.5 A cast of characters (like Duolingo)](#105-a-cast-of-characters-like-duolingo)
 
 ---
 
@@ -5651,6 +5652,59 @@ After **Get started** we `replace` the onboarding screen with the tabs. With `pu
 A new first screen breaks every E2E flow that expects the Request screen. The shared `open-app` subflow now taps **Skip** when it sees it, so all flows keep working.
 
 Checked on the phone: the 3 cards, Get started, then a full restart goes straight to Request. Tests: **368** (+4).
+
+---
+
+## 10.5 A cast of characters (like Duolingo)
+
+**What we built**
+
+Duolingo has a cast of characters who appear inside the app and react to what you do. Pocket API now has its own cast: **Microsoft Fluent 3D people** (MIT license, the same style as the PortL app), each with a **job**, so the same face always means the same kind of moment:
+
+| Character    | Appears when                                                             |
+| ------------ | ------------------------------------------------------------------------ |
+| 🧑‍💻 coder     | Empty Request screen ("Pick a template or type a URL…"), no environments |
+| 🧑‍🚀 astronaut | A request is sending; onboarding card 1                                  |
+| 🧑‍🔧 mechanic  | Network error / timeout                                                  |
+| 🕵️ detective | Bad request, failed checks, search with no results                       |
+| 🦸‍♀️ hero      | All checks passed                                                        |
+| 🧑‍🔬 scientist | Speed test                                                               |
+| 🥷 ninja     | Environment secrets; onboarding "Private by design"                      |
+| 🤷 shrug     | Empty History                                                            |
+| 💁 tipper    | Empty Collections                                                        |
+| 🧑‍🏫 teacher   | Onboarding card 2                                                        |
+| 🙆 ok        | (spare: "done" moments)                                                  |
+
+`src/components/ui/Character.tsx`: `<Character who="scientist" says="Let's measure…" />`. `EmptyState` takes an optional `character`.
+
+### Idea 1 — Give every character a job
+
+A random picture is decoration. A character that **always** means "error" (mechanic) or "success" (hero) is **communication**: after a few uses, people read the screen from the face alone. That's why the cast is a fixed map in one file, with the job written next to each one.
+
+### Idea 2 — Animation with `Animated`, on the UI thread
+
+- **Pop in:** `Animated.spring` from scale 0.6 to 1 when the character appears.
+- **Idle bob:** `Animated.loop` of two `timing`s moving it up 5 px and back, with a sine easing so it looks soft.
+- `useNativeDriver: true` runs the animation on the **UI thread**: it stays smooth even when JavaScript is busy (parsing a big response). Only `transform` and `opacity` can use the native driver.
+- The loop is **stopped in the effect's clean-up**, so a character that leaves the screen doesn't keep animating.
+
+### Idea 3 — Respect "reduce motion"
+
+Some people get dizzy from moving things, so phones have a "reduce motion" setting. `AccessibilityInfo.isReduceMotionEnabled()` tells us; then the character just appears, without pop or bob.
+
+### Idea 4 — Refs vs the React Compiler
+
+`useRef(new Animated.Value(0)).current` is the classic pattern, but the React Compiler's lint forbids reading a ref **during render**. `useState(() => new Animated.Value(0))` also creates the value **once** (the initializer runs only on the first render) and follows the rules.
+
+### Idea 5 — A speech bubble with a CSS triangle
+
+The bubble's little tail is a **zero-size View with thick borders**, where only one border has a color: the other two are transparent, and what's left is a triangle. An old CSS trick that works the same in React Native.
+
+### Idea 6 — Accessibility: read the words, skip the picture
+
+The whole character + bubble is **one** accessible element whose label is what the character **says**. A character with no words is pure decoration and screen readers skip it. Two tests check exactly that.
+
+Checked on the phone (dark mode): coder on the empty Request screen, hero on a passed check, scientist on Speed test, tipper on empty Collections. Tests: **370** (+2).
 
 ---
 

@@ -94,6 +94,7 @@ export default function CollectionsScreen() {
       <>
         <EmptyState
           emoji="package"
+          character="tipper"
           title="No collections yet"
           subtitle="Group the requests you use often. Save one from the Request tab with the bookmark icon."
           action={<Button title="New collection" onPress={() => setPrompt({ mode: 'create' })} />}

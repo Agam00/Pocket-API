@@ -4,6 +4,7 @@ import { ActivityIndicator, Text, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Emoji, type EmojiName } from '@/components/ui/Emoji';
 import { fonts, fontSize, spacing } from '@/theme/tokens';
+import { Character, type CharacterName } from '@/components/ui/Character';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 
 // The full-screen states every data screen needs: loading, error, empty.
@@ -32,16 +33,17 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
 
 type EmptyStateProps = {
   emoji: EmojiName; // a big 3D emoji makes an empty screen friendly instead of blank
+  character?: CharacterName; // ...or one of the cast (shown instead of the emoji)
   title: string;
   subtitle: string;
   action?: ReactNode;
 };
 
-export function EmptyState({ emoji, title, subtitle, action }: EmptyStateProps) {
+export function EmptyState({ emoji, character, title, subtitle, action }: EmptyStateProps) {
   const styles = useStyles();
   return (
     <View style={styles.center}>
-      <Emoji name={emoji} size={96} />
+      {character ? <Character who={character} size={120} /> : <Emoji name={emoji} size={96} />}
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.subtitle}>{subtitle}</Text>
       {action}

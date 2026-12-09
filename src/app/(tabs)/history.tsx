@@ -18,6 +18,7 @@ import { filterHistory, HISTORY_FILTERS, type HistoryFilter } from '@/features/s
 import { useFocusData } from '@/hooks/useFocusData';
 import { useRequestStore } from '@/store/requestStore';
 import { fonts, fontSize, spacing } from '@/theme/tokens';
+import { Character } from '@/components/ui/Character';
 import { makeStyles } from '@/theme/useTheme';
 
 export default function HistoryScreen() {
@@ -68,6 +69,7 @@ export default function HistoryScreen() {
     return (
       <EmptyState
         emoji="clock"
+        character="shrug"
         title="No requests yet"
         subtitle="Every request you send shows up here automatically."
       />
@@ -115,7 +117,12 @@ export default function HistoryScreen() {
           </View>
         }
         ListEmptyComponent={
-          <Text style={styles.noMatch}>No requests match{query ? ` "${query.trim()}"` : ''}.</Text>
+          <View style={styles.noMatchArea}>
+            <Character who="detective" size={96} />
+            <Text style={styles.noMatch}>
+              No requests match{query ? ` "${query.trim()}"` : ''}.
+            </Text>
+          </View>
         }
       />
     </View>
@@ -132,6 +139,7 @@ const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   searchArea: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.sm },
   filters: { flexDirection: 'row', gap: spacing.sm },
+  noMatchArea: { alignItems: 'center', paddingTop: spacing.xl },
   noMatch: {
     color: colors.textMuted,
     fontSize: fontSize.sm,

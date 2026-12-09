@@ -100,6 +100,7 @@ export default function CollectionScreen() {
         {header}
         <EmptyState
           emoji="search"
+          character="detective"
           title="Collection not found"
           subtitle="It may have been deleted."
         />
@@ -113,6 +114,7 @@ export default function CollectionScreen() {
         {header}
         <EmptyState
           emoji="package"
+          character="tipper"
           title="No saved requests"
           subtitle="Open a request in the Request tab and tap the bookmark icon to save it here."
         />
