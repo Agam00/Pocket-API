@@ -3,7 +3,7 @@ import { FlashList } from '@shopify/flash-list';
 import { router, Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/ScreenStates';
@@ -17,6 +17,9 @@ import { useFocusData } from '@/hooks/useFocusData';
 import { useSettingsStore } from '@/store/settingsStore';
 import { fonts, fontSize, spacing } from '@/theme/tokens';
 import { makeStyles, useTheme } from '@/theme/useTheme';
+import { Emoji } from '@/components/ui/Emoji';
+import { StatusBadge } from '@/components/ui/Pills';
+import { cardStyle } from '@/theme/styles';
 import { createKeyValue } from '@/types/http';
 
 // A new environment starts with the variable almost everyone needs.
@@ -86,7 +89,7 @@ export default function EnvironmentsScreen() {
           const isActive = item.id === activeId;
           const count = item.variables.filter((v) => v.key.trim() !== '').length;
           return (
-            <View style={styles.row}>
+            <View style={[styles.row, isActive && styles.rowActive]}>
               {/* The radio button makes it active; the rest of the row opens the editor. */}
               <Pressable
                 onPress={() => setActiveId(isActive ? null : item.id)}
@@ -107,13 +110,14 @@ export default function EnvironmentsScreen() {
                 accessibilityLabel={`Edit ${item.name}`}
                 style={({ pressed }) => [styles.main, pressed && styles.pressed]}
               >
+                <Emoji name="globe" size={32} />
                 <View style={styles.texts}>
                   <Text style={styles.name}>{item.name}</Text>
                   <Text style={styles.muted}>
                     {count} {count === 1 ? 'variable' : 'variables'}
-                    {isActive ? ' · active' : ''}
                   </Text>
                 </View>
+                {isActive && <StatusBadge status={200} label="Active" small />}
                 <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
               </Pressable>
             </View>
@@ -137,20 +141,24 @@ export default function EnvironmentsScreen() {
 const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   listHeader: { padding: spacing.lg },
+  // A chunky card per environment; the active one gets an indigo border.
   row: {
+    ...cardStyle(colors),
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingLeft: spacing.lg,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+    paddingLeft: spacing.md,
   },
+  rowActive: { borderColor: colors.primary, borderBottomColor: colors.primaryEdge },
   main: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    gap: spacing.md,
     paddingVertical: spacing.md,
-    paddingRight: spacing.lg,
+    paddingRight: spacing.md,
   },
   pressed: { opacity: 0.6 },
   texts: { flex: 1, gap: 2 },
