@@ -1,6 +1,6 @@
 import { Pressable, ScrollView, Text } from 'react-native';
 
-import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
+import { radius, spacing, TOUCH, type } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
 
 type QuickKeysProps = {
@@ -24,9 +24,22 @@ export function QuickKeys({ keys, onKey }: QuickKeysProps) {
           onPress={() => onKey(key)}
           accessibilityRole="button"
           accessibilityLabel={`Insert ${key}`}
-          style={({ pressed }) => [styles.key, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.key,
+            /[a-z]{3,}/i.test(key) && styles.wordKey,
+            pressed && styles.pressed,
+          ]}
         >
-          <Text style={styles.label}>{key}</Text>
+          {/* Words ("Paste") in the label font, symbols and URL bits in mono, like the design. */}
+          <Text
+            style={
+              /[a-z]{3,}/i.test(key) && !key.includes('/') && !key.includes('.')
+                ? styles.word
+                : styles.symbol
+            }
+          >
+            {key}
+          </Text>
         </Pressable>
       ))}
     </ScrollView>
@@ -34,15 +47,18 @@ export function QuickKeys({ keys, onKey }: QuickKeysProps) {
 }
 
 const useStyles = makeStyles((colors) => ({
-  row: { gap: spacing.xs },
+  row: { gap: 6, paddingBottom: spacing.xs },
   key: {
-    minWidth: 36,
+    minWidth: TOUCH,
+    minHeight: TOUCH,
     alignItems: 'center',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs + 2,
-    borderRadius: radius.sm,
-    backgroundColor: colors.surface,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    borderRadius: radius.default,
+    backgroundColor: colors.surfaceContainer,
   },
-  pressed: { backgroundColor: colors.border },
-  label: { color: colors.text, fontSize: fontSize.sm, fontFamily: fonts.semibold },
+  wordKey: { backgroundColor: colors.surfaceContainerHigh, paddingHorizontal: spacing.md },
+  pressed: { opacity: 0.7 },
+  word: { ...type.labelLg, color: colors.onSurface },
+  symbol: { ...type.monoSm, color: colors.onSurface },
 }));

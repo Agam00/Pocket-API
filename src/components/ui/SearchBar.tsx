@@ -1,34 +1,46 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, TextInput, View } from 'react-native';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { Pressable, Text, TextInput, View } from 'react-native';
 
-import { fontSize, radius, spacing } from '@/theme/tokens';
+import { radius, spacing, TOUCH, type } from '@/theme/tokens';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 
 type SearchBarProps = {
   value: string;
   onChangeText: (text: string) => void;
   placeholder?: string;
+  // white (lists) or soft beige (inside a response card), like the design
+  variant?: 'white' | 'soft';
+  mono?: boolean; // search text in monospace (searching code)
+  trailing?: string; // e.g. "3 matches"
 };
 
-// 🔍 [ text            ✕ ]   The ✕ clears it in one tap.
-export function SearchBar({ value, onChangeText, placeholder = 'Search' }: SearchBarProps) {
+// The design's search field: a 48 px rounded pill, 🔍 on the left, ✕ clears it in one tap.
+export function SearchBar({
+  value,
+  onChangeText,
+  placeholder = 'Search',
+  variant = 'white',
+  mono = false,
+  trailing,
+}: SearchBarProps) {
   const styles = useStyles();
   const { colors, scheme } = useTheme();
   return (
-    <View style={styles.container}>
-      <Ionicons name="search" size={18} color={colors.textMuted} />
+    <View style={[styles.container, variant === 'soft' && styles.soft]}>
+      <MaterialIcons name="search" size={20} color={colors.onSurfaceVariant} />
       <TextInput
-        style={styles.input}
+        style={[styles.input, mono && styles.mono]}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor={colors.textMuted}
+        placeholderTextColor={colors.onSurfaceVariant}
         keyboardAppearance={scheme} // iOS: dark keyboard in dark mode
         autoCapitalize="none"
         autoCorrect={false}
         returnKeyType="search"
         accessibilityLabel={placeholder}
       />
+      {trailing !== undefined && <Text style={styles.trailing}>{trailing}</Text>}
       {value !== '' && (
         <Pressable
           onPress={() => onChangeText('')}
@@ -36,7 +48,7 @@ export function SearchBar({ value, onChangeText, placeholder = 'Search' }: Searc
           accessibilityRole="button"
           accessibilityLabel="Clear search"
         >
-          <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+          <MaterialIcons name="cancel" size={18} color={colors.onSurfaceVariant} />
         </Pressable>
       )}
     </View>
@@ -45,12 +57,18 @@ export function SearchBar({ value, onChangeText, placeholder = 'Search' }: Searc
 
 const useStyles = makeStyles((colors) => ({
   container: {
+    minHeight: TOUCH,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    backgroundColor: colors.surfaceContainerLowest,
   },
-  input: { flex: 1, paddingVertical: spacing.sm, fontSize: fontSize.md, color: colors.text },
+  soft: { backgroundColor: colors.surfaceContainer },
+  input: { flex: 1, minHeight: TOUCH, ...type.bodyMd, color: colors.onSurface },
+  mono: { ...type.monoSm },
+  trailing: { ...type.labelSm, color: colors.secondary },
 }));

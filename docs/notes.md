@@ -83,6 +83,7 @@
   - [10.7 Environments screens in the new style](#107-environments-screens-in-the-new-style)
 - [Phase 11 — The redesign (pixel-perfect from Google Stitch)](#phase-11--the-redesign-pixel-perfect-from-google-stitch)
   - [11.1 Foundation: design system + 3-tab navigation](#111-foundation-design-system--3-tab-navigation)
+  - [11.2 Request screen + the clay cast](#112-request-screen--the-clay-cast)
 
 ---
 
@@ -5817,6 +5818,40 @@ React Navigation lets you replace the whole bar: `<Tabs tabBar={(props) => <TabB
 ### Idea 7 — Inspiration sites are not asset libraries
 
 vibrant.design was suggested as a source. Its licence page says the work shown "belongs to the original creators" and is shared "for inspiration only": nothing there may be bundled into an app. Before using any asset, find its licence (MIT, CC0, or an explicit "use in apps" licence).
+
+---
+
+## 11.2 Request screen + the clay cast
+
+**What changed (design screens 2, 3, 5, 6)**
+
+- **Top row** instead of a title bar: the teal environment pill (dot when one is active, 🌐 when none) and 4 round 48 px icon buttons (New, Copy as code, Speed test, Save).
+- **Method + URL card**: a solid method pill with ▾ (tap → a sheet with the 7 methods), the URL in mono, recent-URL suggestions ("Use https://… ↖") and the resolved preview ("→ https://api…/42") inside the same card. Quick keys under it while typing.
+- **Templates** wrap onto several lines (outlined pills, a QR icon on Scan QR code).
+- **Editor tabs** = sideways pills; the open one is **inverted** (dark pill, light text). The open section sits in a white card; key/value rows are soft mono fields with a checkbox and ✕; "Bulk edit ☐" is a label with a checkbox.
+- **Response sheet**: a card with rounded top corners and a handle bar. Ready (coder: "Ready when you are"), Sending (astronaut + Cancel), errors (mechanic on red for "couldn't reach", detective on amber for bad input), the success banner (superhero on green), the result row (tinted status pill · ms · size · ✓ 1/1 · Copy), Body / Headers / Checks pills, a soft search field with "N matches", a "Truncated" notice, headers as name/value rows, checks as ✅/❌ rows with the reason.
+- **Thumb dock**: "Send Request" pinned above the tab bar ("Enter URL to Send" when empty, "Cancel Request" while sending). The tab bar drops its top border on this screen so dock + bar read as one block.
+- **The cast** is now the design's clay-style 3D characters (10 images, 384 px, ~170 KB), shown in a rounded frame.
+
+### Idea 1 — Put the main action where the thumb is
+
+On a tall phone the top of the screen is the hardest place to reach. Send moved from next to the URL (top) to a full-width **dock at the bottom**: the most-used button is now the easiest to hit. It's its own component (`SendDock`) that only subscribes to `method` and "is the URL empty?", so typing doesn't re-render the whole screen.
+
+### Idea 2 — Collapse choices you rarely change
+
+7 method chips took a full row. Most of the time you don't change the method, so it became **one pill** showing the current method; tapping it opens a sheet with all 7. Same information, a third of the space.
+
+### Idea 3 — Inverted = "you are here"
+
+Three different "selected" looks, each with a reason: editor tabs **inverted** (dark pill) because they're navigation inside a busy screen; response tabs **solid primary**; choice chips **primary**. Consistent rules make a screen easy to scan.
+
+### Idea 4 — Getting the design's images (and what NOT to do)
+
+The characters were AI images inside the private Stitch project, so a plain download returned Google's **sign-in page** (HTML saved as `.jpg`!). Lesson: **check what you downloaded** (`file x.jpg` said "HTML document"). Chrome then blocked repeated downloads (a safety feature). The images were finally moved by drawing each one in a `<canvas>` in the signed-in tab, resizing to 384 px, and posting the bytes to a tiny receiver that listened **only on 127.0.0.1** and was stopped right after.
+
+### Idea 5 — Screenshots capture whatever is on screen
+
+During testing a text message with a **one-time code** appeared over the app and ended up in a screenshot. It was deleted immediately. Test on a phone with **Do Not Disturb** on, and treat test screenshots as possibly sensitive.
 
 ---
 

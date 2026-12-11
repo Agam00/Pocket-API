@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
@@ -9,8 +10,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { listEnvironments, type Environment } from '@/features/environments/environmentsRepo';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
-import { Emoji } from '@/components/ui/Emoji';
+import { fontSize, radius, spacing, TOUCH, type } from '@/theme/tokens';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 
 // "🌐 Dev ▾" on the Request screen. Tap → choose which environment's variables to use.
@@ -28,11 +28,16 @@ export function EnvironmentPicker() {
         accessibilityLabel={`Environment: ${activeName ?? 'none'}. Change environment`}
         style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
       >
-        <Emoji name="globe" size={20} />
-        <Text style={[styles.pillText, !activeName && styles.muted]}>
-          {activeName ?? 'No environment'}
+        {/* A dot when an environment is active, a globe when none (like the design). */}
+        {activeName ? (
+          <View style={styles.dot} />
+        ) : (
+          <MaterialIcons name="public" size={18} color={colors.onSecondaryContainer} />
+        )}
+        <Text style={styles.pillText} numberOfLines={1}>
+          {activeName ?? 'No env'}
         </Text>
-        <Ionicons name="chevron-down" size={14} color={colors.textMuted} />
+        <MaterialIcons name="expand-more" size={18} color={colors.onSecondaryContainer} />
       </Pressable>
       {open && <EnvironmentDialog onClose={() => setOpen(false)} />}
     </>
@@ -114,22 +119,21 @@ function EnvironmentDialog({ onClose }: { onClose: () => void }) {
 }
 
 const useStyles = makeStyles((colors) => ({
+  // The design's environment pill: teal container, 48 px, fully rounded.
   pill: {
-    alignSelf: 'flex-start',
+    maxWidth: 180,
+    minHeight: TOUCH,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 2,
+    gap: 6,
+    paddingHorizontal: 14,
     borderRadius: radius.full,
-    backgroundColor: colors.card,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: colors.borderStrong,
+    backgroundColor: colors.secondaryContainer,
   },
-  pressed: { opacity: 0.7 },
-  pillText: { color: colors.text, fontSize: fontSize.sm, fontFamily: fonts.semibold },
-  muted: { color: colors.textMuted },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.secondary },
+  pressed: { opacity: 0.8 },
+  pillText: { flexShrink: 1, ...type.labelLg, color: colors.onSecondaryContainer },
+  muted: { color: colors.onSurfaceVariant },
   list: { maxHeight: 280 },
   option: {
     flexDirection: 'row',
