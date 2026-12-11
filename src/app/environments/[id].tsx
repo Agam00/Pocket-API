@@ -21,9 +21,10 @@ import { backupFileName, createBackup } from '@/features/backup/backupFormat';
 import { useProtectSecrets } from '@/hooks/useProtectSecrets';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { fonts, fontSize, spacing } from '@/theme/tokens';
+import { fontSize, spacing } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
 import { Character } from '@/components/ui/Character';
+import { Card } from '@/components/ui/Card';
 import type { KeyValue } from '@/types/http';
 
 // Edit one environment: its name and its variables. Changes are kept in local state until
@@ -138,49 +139,52 @@ export default function EnvironmentScreen() {
     >
       <Stack.Screen options={{ title: loaded.name }} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.label}>Name</Text>
-        <Input
-          value={name}
-          onChangeText={(text) => {
-            setName(text);
-            setError(null);
-          }}
-          autoCapitalize="sentences"
-          accessibilityLabel="Environment name"
-        />
+        <Card emoji="memo" title="Name">
+          <Input
+            value={name}
+            onChangeText={(text) => {
+              setName(text);
+              setError(null);
+            }}
+            autoCapitalize="sentences"
+            accessibilityLabel="Environment name"
+          />
+        </Card>
 
-        <Text style={styles.label}>Variables</Text>
-        <Text style={styles.help}>
-          Use them in a request as {'{{name}}'}, e.g. {'{{baseUrl}}/users'} or a header{' '}
-          {'Authorization: Bearer {{token}}'}.
-        </Text>
-        <KeyValueEditor
-          rows={variables}
-          onChange={setVariables}
-          keyPlaceholder="Variable"
-          valuePlaceholder="Value"
-          emptyText="No variables yet."
-        />
+        <Card
+          emoji="globe"
+          title="Variables"
+          subtitle="Use them in a request as {{name}}, e.g. {{baseUrl}}/users or a header Authorization: Bearer {{token}}."
+        >
+          <KeyValueEditor
+            rows={variables}
+            onChange={setVariables}
+            keyPlaceholder="Variable"
+            valuePlaceholder="Value"
+            emptyText="No variables yet."
+          />
+        </Card>
 
-        <Text style={styles.label}>Secrets 🔒</Text>
-        <Character
-          who="ninja"
-          size={64}
-          says="I keep these hidden: encrypted on this phone, never in backups or screenshots."
-        />
-        <Text style={styles.help}>
-          For tokens, passwords and API keys. Used exactly like variables ({'{{token}}'}), but
-          encrypted on this phone and never written to the app database. History and collections
-          keep only {'{{token}}'}, never the value.
-        </Text>
-        <KeyValueEditor
-          rows={secrets}
-          onChange={setSecrets}
-          keyPlaceholder="Secret"
-          valuePlaceholder="Value"
-          emptyText="No secrets yet."
-          secureValues
-        />
+        <Card emoji="key" title="Secrets 🔒">
+          <Character
+            who="ninja"
+            size={64}
+            says="I keep these hidden: encrypted on this phone, never in backups or screenshots."
+          />
+          <Text style={styles.help}>
+            For tokens, passwords and API keys. Used exactly like variables ({'{{token}}'}), but
+            encrypted on this phone and never written to the app database. History and collections
+            keep only {'{{token}}'}, never the value.
+          </Text>
+          <KeyValueEditor
+            rows={secrets}
+            onChange={setSecrets}
+            keyPlaceholder="Secret"
+            valuePlaceholder="Value"
+            emptyText="No secrets yet."
+            secureValues
+          />
+        </Card>
 
         {error && <Text style={styles.error}>{error}</Text>}
 
@@ -196,8 +200,7 @@ export default function EnvironmentScreen() {
 
 const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.lg, gap: spacing.md },
-  label: { color: colors.text, fontSize: fontSize.md, fontFamily: fonts.semibold },
+  content: { padding: spacing.lg, gap: spacing.lg },
   help: { color: colors.textMuted, fontSize: fontSize.sm },
   error: { color: colors.danger, fontSize: fontSize.sm },
   actions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.md },

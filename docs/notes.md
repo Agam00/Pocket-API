@@ -80,6 +80,7 @@
   - [10.4 Onboarding: welcome cards on first launch](#104-onboarding-welcome-cards-on-first-launch)
   - [10.5 A cast of characters (like Duolingo)](#105-a-cast-of-characters-like-duolingo)
   - [10.6 E2E tests on our own app (the dev build)](#106-e2e-tests-on-our-own-app-the-dev-build)
+  - [10.7 Environments screens in the new style](#107-environments-screens-in-the-new-style)
 
 ---
 
@@ -5749,6 +5750,23 @@ The dev build has its **own** database (a new app), so "open the first environme
 - The phone **went to sleep** mid-run, and 4 flows failed on the lock screen. Screen timeout must be longer than the run, or the screen kept on while charging.
 - Notifications can cover buttons, and test screenshots can capture **private messages**. Use Do Not Disturb during runs, and delete any capture that shows personal content.
 - Wireless debugging's port changes after a reconnect: find it with `adb mdns services`.
+
+---
+
+## 10.7 Environments screens in the new style
+
+The last screens with the old look:
+
+- **List:** each environment is a chunky card with a 🌍. The **active** one gets an indigo border and a mint **Active** pill (`StatusBadge` with a custom label), instead of the small "· active" text.
+- **Detail:** **Name** (📝), **Variables** (🌍) and **Secrets** (🔑 + the ninja) are each a `Card` with an emoji header, so the screen reads as three clear blocks.
+
+Every label the E2E tests use stayed the same ("Use …", "Edit …", "Secrets…"), and `protect-secrets.yaml` passes on the phone.
+
+### Small lessons
+
+- **Re-use pays off again.** `Card`, `cardStyle`, `Emoji`, `StatusBadge` and `Character` already existed, so this whole screen was ~40 lines of changes.
+- **The dev server must watch files.** I had started Metro with `CI=1` (no prompts), but CI mode also **doesn't watch files**, so the phone kept getting the old code. Restarting `npx expo start` normally fixed it. If a change "doesn't show", check that first.
+- **Checking a protected screen:** the environment screen blocks screenshots on purpose, so to look at it we switched protection **Off** with a small Maestro script, took the screenshots, and the script's `onFlowComplete` switched it back **On**, even if a step had failed.
 
 ---
 
