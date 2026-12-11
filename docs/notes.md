@@ -81,6 +81,8 @@
   - [10.5 A cast of characters (like Duolingo)](#105-a-cast-of-characters-like-duolingo)
   - [10.6 E2E tests on our own app (the dev build)](#106-e2e-tests-on-our-own-app-the-dev-build)
   - [10.7 Environments screens in the new style](#107-environments-screens-in-the-new-style)
+- [Phase 11 — The redesign (pixel-perfect from Google Stitch)](#phase-11--the-redesign-pixel-perfect-from-google-stitch)
+  - [11.1 Foundation: design system + 3-tab navigation](#111-foundation-design-system--3-tab-navigation)
 
 ---
 
@@ -5767,6 +5769,54 @@ Every label the E2E tests use stayed the same ("Use …", "Edit …", "Secrets�
 - **Re-use pays off again.** `Card`, `cardStyle`, `Emoji`, `StatusBadge` and `Character` already existed, so this whole screen was ~40 lines of changes.
 - **The dev server must watch files.** I had started Metro with `CI=1` (no prompts), but CI mode also **doesn't watch files**, so the phone kept getting the old code. Restarting `npx expo start` normally fixed it. If a change "doesn't show", check that first.
 - **Checking a protected screen:** the environment screen blocks screenshots on purpose, so to look at it we switched protection **Off** with a small Maestro script, took the screenshots, and the script's `onFlowComplete` switched it back **On**, even if a step had failed.
+
+---
+
+# Phase 11 — The redesign (pixel-perfect from Google Stitch)
+
+## 11.1 Foundation: design system + 3-tab navigation
+
+We wrote a brief describing every screen (`docs/ui-redesign-prompt.md`), Google Stitch designed 14 screens, and we rebuild them **exactly**.
+
+### Idea 1 — Read the design's code, don't guess from pictures
+
+Stitch can show each screen as HTML with a **Tailwind config**. That config holds the exact design system: every color, font, size, radius and spacing. We copied each screen's code ("View Code" → Copy) into files and read the values from there, so `#9B2F00` in the design is `#9B2F00` in the app. Pixel-perfect starts with the same numbers.
+
+### Idea 2 — Material 3 color roles
+
+The design uses Material 3 **roles** instead of "blue" or "grey":
+
+| Role                                           | Used for                                                     |
+| ---------------------------------------------- | ------------------------------------------------------------ |
+| `primary` / `onPrimary`                        | main buttons, selected chips (and the text ON them)          |
+| `surface` → `surfaceContainerLowest … Highest` | background, then cards and controls from lightest to darkest |
+| `onSurface` / `onSurfaceVariant`               | main text / secondary text                                   |
+| `outlineVariant`                               | thin borders of cards and inputs                             |
+| `surfaceVariant`                               | the active tab pill                                          |
+| `secondaryContainer`                           | the environment pill                                         |
+| `status…Container`                             | tinted status badges (200 OK, 404…)                          |
+
+Every role has a light AND a dark value with the **same name**, so a component never cares which theme is on. We kept the old names (`text`, `card`, `border`…) as **aliases** pointing at the new roles, so every existing screen kept working while we rebuild them one by one.
+
+### Idea 3 — A type scale, not random font sizes
+
+Three fonts: **Bricolage Grotesque** (headlines), **Spline Sans** (text, labels), **Spline Sans Mono** (URLs, JSON, methods). The design defines named styles (`headlineLg`, `titleMd`, `bodyMd`, `labelLg`, `monoSm`…), each with size, line height and letter spacing. In code: `title: { ...type.headlineLg, color: colors.onSurface }`.
+
+### Idea 4 — Flat Material pills instead of chunky buttons
+
+The new design is flat: 48 px tall pills, solid `primary` for the main action, a light pill with a thin border for secondary ones, tinted pills for status. Pressed = slightly transparent. (The previous "chunky edge" style is gone: a design system is a set of decisions, and these are the new ones.)
+
+### Idea 5 — Fewer tabs: Library = Collections + History
+
+The design merged Collections and History into one **Library** tab with a switcher. 3 tabs instead of 4 → each tab is a bigger target. Technically: the two old tab screens became **panes** (`CollectionsPane`, `HistoryPane`) shown inside `library.tsx`. Only the visible pane is mounted, so it loads its data when it appears.
+
+### Idea 6 — A custom tab bar
+
+React Navigation lets you replace the whole bar: `<Tabs tabBar={(props) => <TabBar {...props} />}>`. Our `TabBar` draws the design exactly (white strip, thin top border, 3 pills, the active one peach with a filled icon). In this Expo Router version the props are `state`, `descriptors`, `navigateToTab(routeKey)` and `insets` (the safe area, so the bar sits above the gesture bar).
+
+### Idea 7 — Inspiration sites are not asset libraries
+
+vibrant.design was suggested as a source. Its licence page says the work shown "belongs to the original creators" and is shared "for inspiration only": nothing there may be bundled into an app. Before using any asset, find its licence (MIT, CC0, or an explicit "use in apps" licence).
 
 ---
 

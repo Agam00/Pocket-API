@@ -1,16 +1,14 @@
 import type { ViewStyle } from 'react-native';
 
-import { EDGE, radius, type Colors } from './tokens';
+import { radius, type Colors } from './tokens';
 
-// The "chunky card" (playful UI): white card, soft 2px border, and a thicker bottom edge so it
-// looks slightly raised. Spread it into a makeStyles entry: `card: { ...cardStyle(colors) }`.
+// The design's card: white surface, 1 px warm border, 12 px corners. Spread it into a style:
+// `card: { ...cardStyle(colors), padding: 12 }`.
 export function cardStyle(colors: Colors): ViewStyle {
   return {
-    backgroundColor: colors.card,
+    backgroundColor: colors.surfaceContainerLowest,
     borderRadius: radius.md,
-    borderWidth: 2,
-    borderColor: colors.border,
-    borderBottomWidth: EDGE,
-    borderBottomColor: colors.borderStrong,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
   };
 }

@@ -1,12 +1,12 @@
 import { fills } from '@/theme/tokens';
 
-// 2xx mint, 3xx indigo, 4xx orange, 5xx coral. Used by the response panel, History and charts.
+// 2xx green, 3xx sky, 4xx amber, 5xx red. Used by the response panel, History and charts.
 export function statusColor(status: number): string {
-  if (status >= 500) return fills.coral;
-  if (status >= 400) return fills.orange;
-  if (status >= 300) return fills.indigo;
-  if (status >= 200) return fills.mint;
-  return fills.grey; // 1xx / unknown
+  if (status >= 500) return fills.red;
+  if (status >= 400) return fills.amber;
+  if (status >= 300) return fills.sky;
+  if (status >= 200) return fills.green;
+  return fills.slate; // 1xx / unknown
 }
 
 // HTTP/2 and HTTP/3 don't send a reason phrase ("OK", "Not Found"): only the number. So

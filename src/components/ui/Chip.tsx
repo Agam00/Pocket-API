@@ -1,27 +1,42 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Pressable, Text, View } from 'react-native';
 
-import { fontSize, fonts, radius, spacing } from '@/theme/tokens';
+import { radius, TOUCH, type } from '@/theme/tokens';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 
+import type { IconName } from './Button';
 import { Emoji, type EmojiName } from './Emoji';
 
 type ChipProps = {
   label: string;
   selected: boolean;
   onPress: () => void;
-  color?: string; // fill color when selected
-  emoji?: EmojiName; // a small 3D emoji before the label
+  color?: string; // fill color when selected (e.g. a method color)
+  emoji?: EmojiName;
+  icon?: IconName;
+  // choice (default): soft pill, solid primary when selected (Settings, filters…)
+  // outline: white pill with a border, for actions like templates
+  variant?: 'choice' | 'outline';
 };
 
-// A small chunky pill. Selected: solid color with a darker edge. Unselected: a white pill.
-// A custom `color` (e.g. a method color) has no matching "edge" color, so the edge is the same
-// color darkened by a translucent black border: it works for ANY color.
-const CHIP_EDGE = 3;
-
-export function Chip({ label, selected, onPress, color, emoji }: ChipProps) {
+// A 48 px pill (from the design). Choice chips: beige when off, burnt orange when on.
+export function Chip({
+  label,
+  selected,
+  onPress,
+  color,
+  emoji,
+  icon,
+  variant = 'choice',
+}: ChipProps) {
   const styles = useStyles();
   const { colors } = useTheme();
-  const fill = color ?? colors.primary; // default: the theme's primary color
+  const fill = color ?? colors.primary;
+  const fg = selected
+    ? colors.onPrimary
+    : variant === 'outline'
+      ? colors.onSurface
+      : colors.onSurfaceVariant;
   return (
     <Pressable
       onPress={onPress}
@@ -30,15 +45,15 @@ export function Chip({ label, selected, onPress, color, emoji }: ChipProps) {
       accessibilityState={{ selected }}
       style={({ pressed }) => [
         styles.chip,
-        selected ? { backgroundColor: fill, borderColor: 'rgba(0,0,0,0.18)' } : styles.unselected,
-        pressed ? styles.pressed : styles.raised,
+        variant === 'outline' ? styles.outline : styles.choice,
+        selected && { backgroundColor: fill, borderColor: fill },
+        pressed && styles.pressed,
       ]}
     >
       <View style={styles.inner}>
         {emoji && <Emoji name={emoji} size={18} />}
-        <Text style={[styles.text, { color: selected ? colors.textOnPrimary : colors.text }]}>
-          {label}
-        </Text>
+        {icon && <MaterialIcons name={icon} size={18} color={selected ? fg : colors.primary} />}
+        <Text style={[styles.text, { color: selected && color ? '#FFFFFF' : fg }]}>{label}</Text>
       </View>
     </Pressable>
   );
@@ -46,14 +61,16 @@ export function Chip({ label, selected, onPress, color, emoji }: ChipProps) {
 
 const useStyles = makeStyles((colors) => ({
   chip: {
-    paddingVertical: spacing.xs + 2,
-    paddingHorizontal: spacing.md,
+    minHeight: TOUCH,
+    paddingHorizontal: 14,
     borderRadius: radius.full,
-    borderWidth: 1.5,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'transparent',
   },
-  unselected: { backgroundColor: colors.card, borderColor: colors.borderStrong },
-  raised: { borderBottomWidth: CHIP_EDGE },
-  pressed: { borderBottomWidth: 1.5, marginTop: CHIP_EDGE - 1.5 },
+  choice: { backgroundColor: colors.surfaceContainer },
+  outline: { backgroundColor: colors.surfaceContainerLowest, borderColor: colors.outlineVariant },
+  pressed: { opacity: 0.8 },
   inner: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  text: { fontSize: fontSize.sm, fontFamily: fonts.bold },
+  text: { ...type.labelLg },
 }));

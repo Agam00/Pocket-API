@@ -26,7 +26,7 @@ import { makeStyles, useTheme } from '@/theme/useTheme';
 // Which name dialog is open (if any).
 type Prompt = { mode: 'create' } | { mode: 'rename'; collection: Collection } | null;
 
-export default function CollectionsScreen() {
+export function CollectionsPane() {
   const styles = useStyles();
   const { colors } = useTheme();
   const db = useSQLiteContext();

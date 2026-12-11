@@ -1,5 +1,18 @@
-import { JetBrainsMono_500Medium, JetBrainsMono_700Bold } from '@expo-google-fonts/jetbrains-mono';
-import { Nunito_700Bold, Nunito_800ExtraBold, Nunito_900Black } from '@expo-google-fonts/nunito';
+import {
+  BricolageGrotesque_600SemiBold,
+  BricolageGrotesque_700Bold,
+} from '@expo-google-fonts/bricolage-grotesque';
+import {
+  SplineSans_400Regular,
+  SplineSans_500Medium,
+  SplineSans_600SemiBold,
+  SplineSans_700Bold,
+} from '@expo-google-fonts/spline-sans';
+import {
+  SplineSansMono_400Regular,
+  SplineSansMono_500Medium,
+  SplineSansMono_600SemiBold,
+} from '@expo-google-fonts/spline-sans-mono';
 import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type Theme } from 'expo-router';
 import { SQLiteProvider } from 'expo-sqlite';
@@ -27,10 +40,10 @@ function navigationTheme(scheme: 'light' | 'dark', colors: Colors): Theme {
     ...base,
     // Header titles and tab labels in our rounded font, too.
     fonts: {
-      regular: { fontFamily: fonts.semibold, fontWeight: 'normal' },
-      medium: { fontFamily: fonts.semibold, fontWeight: 'normal' },
-      bold: { fontFamily: fonts.bold, fontWeight: 'normal' },
-      heavy: { fontFamily: fonts.black, fontWeight: 'normal' },
+      regular: { fontFamily: fonts.body, fontWeight: 'normal' },
+      medium: { fontFamily: fonts.medium, fontWeight: 'normal' },
+      bold: { fontFamily: fonts.headline, fontWeight: 'normal' }, // header titles: Bricolage
+      heavy: { fontFamily: fonts.headline, fontWeight: 'normal' },
     },
     colors: {
       ...base.colors,
@@ -47,11 +60,15 @@ export default function RootLayout() {
   const { scheme, colors } = useTheme();
   // Load each weight we use (see `fonts` in tokens.ts). fontError: carry on with system fonts.
   const [fontsLoaded, fontError] = useFonts({
-    Nunito_700Bold,
-    Nunito_800ExtraBold,
-    Nunito_900Black,
-    JetBrainsMono_500Medium,
-    JetBrainsMono_700Bold,
+    BricolageGrotesque_600SemiBold,
+    BricolageGrotesque_700Bold,
+    SplineSans_400Regular,
+    SplineSans_500Medium,
+    SplineSans_600SemiBold,
+    SplineSans_700Bold,
+    SplineSansMono_400Regular,
+    SplineSansMono_500Medium,
+    SplineSansMono_600SemiBold,
   });
   const fontsReady = fontsLoaded || fontError !== null;
   // Saved settings (theme, "has seen onboarding"...) load asynchronously. Wait for them too,

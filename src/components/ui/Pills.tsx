@@ -1,38 +1,51 @@
 import { Text, View } from 'react-native';
 
-import { statusColor } from '@/features/http/statusColor';
-import { fills, fonts, radius } from '@/theme/tokens';
-import { makeStyles } from '@/theme/useTheme';
+import type { Colors } from '@/theme/tokens';
+import { radius, type } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 import { METHOD_COLORS, type HttpMethod } from '@/types/http';
 
-// Solid, bright pills with white bold text (playful UI). Color never stands alone: the
-// method / status is always written too, so color-blind users lose nothing.
+// Color never stands alone: the method / status is always written too.
 
-export function MethodPill({ method, small = false }: { method: HttpMethod; small?: boolean }) {
+// Solid pill, white monospace text: GET POST PUT…
+export function MethodPill({ method }: { method: HttpMethod; small?: boolean }) {
   const styles = useStyles();
   return (
-    <View style={[styles.pill, small && styles.small, { backgroundColor: METHOD_COLORS[method] }]}>
-      <Text style={[styles.text, small && styles.smallText]}>{method}</Text>
+    <View style={[styles.pill, { backgroundColor: METHOD_COLORS[method] }]}>
+      <Text style={[styles.mono, styles.onSolid]}>{method}</Text>
     </View>
   );
 }
 
-// "200 OK", "404", or an error label ("Timed out") when there was no response.
+// Soft tinted pill: "200 OK" on green, "404" on amber, "Timed out" on red…
+function statusTint(colors: Colors, status: number | null): { bg: string; fg: string } {
+  if (status === null || status >= 500)
+    return { bg: colors.errorContainer, fg: colors.onErrorContainer };
+  if (status >= 400)
+    return { bg: colors.statusWarningContainer, fg: colors.onStatusWarningContainer };
+  if (status >= 300) return { bg: colors.statusInfoContainer, fg: colors.onStatusInfoContainer };
+  if (status >= 200)
+    return { bg: colors.statusSuccessContainer, fg: colors.onStatusSuccessContainer };
+  return { bg: colors.surfaceContainerHigh, fg: colors.onSurfaceVariant };
+}
+
 export function StatusBadge({
   status,
   label,
-  small = false,
 }: {
   status: number | null;
   label?: string;
   small?: boolean;
 }) {
   const styles = useStyles();
-  const color = status === null ? fills.coral : statusColor(status);
+  const { colors } = useTheme();
+  const { bg, fg } = statusTint(colors, status);
   const text = label ?? (status === null ? 'Failed' : String(status));
+  // Numbers in mono (like the design); words ("Timed out") in the label font.
+  const isWords = /[a-z]/i.test(text) && !/^\d/.test(text);
   return (
-    <View style={[styles.pill, small && styles.small, { backgroundColor: color }]}>
-      <Text style={[styles.text, small && styles.smallText]}>{text}</Text>
+    <View style={[styles.pill, { backgroundColor: bg }]}>
+      <Text style={[isWords ? styles.label : styles.mono, { color: fg }]}>{text}</Text>
     </View>
   );
 }
@@ -41,12 +54,10 @@ const useStyles = makeStyles(() => ({
   pill: {
     alignSelf: 'flex-start',
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 2,
     borderRadius: radius.full,
-    borderBottomWidth: 2,
-    borderColor: 'rgba(0,0,0,0.18)', // a darker edge for any color
   },
-  small: { paddingHorizontal: 8, paddingVertical: 2 },
-  text: { color: '#FFFFFF', fontFamily: fonts.black, fontSize: 12, letterSpacing: 0.4 },
-  smallText: { fontSize: 11 },
+  mono: { ...type.monoSm },
+  label: { ...type.labelSm, lineHeight: 18 },
+  onSolid: { color: '#FFFFFF' }, // method fills are dark in both themes
 }));
