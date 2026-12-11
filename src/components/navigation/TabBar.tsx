@@ -21,9 +21,18 @@ export function TabBar({ state, descriptors, navigateToTab, insets }: BottomTabB
 
   // Only the routes that have an icon are real tabs (old routes stay hidden).
   const tabs = state.routes.filter((route) => TAB_ICONS[route.name]);
+  // On Request, the Send dock sits right above the bar and already draws the top border:
+  // together they look like one block (as in the design), so the bar skips its own border.
+  const joinedWithDock = state.routes[state.index]?.name === 'index';
 
   return (
-    <View style={[styles.bar, { paddingBottom: spacing.sm + insets.bottom }]}>
+    <View
+      style={[
+        styles.bar,
+        joinedWithDock && styles.noBorder,
+        { paddingBottom: spacing.sm + insets.bottom },
+      ]}
+    >
       {tabs.map((route) => {
         const focused = state.routes[state.index]?.key === route.key;
         const { options } = descriptors[route.key];
@@ -59,6 +68,7 @@ const useStyles = makeStyles((colors) => ({
     borderTopWidth: 1,
     borderTopColor: colors.outlineVariant,
   },
+  noBorder: { borderTopWidth: 0 },
   tab: {
     flex: 1,
     minHeight: TOUCH,

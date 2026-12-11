@@ -1,13 +1,15 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Pressable, Text, View } from 'react-native';
 
 import { selectIsEdited, useRequestStore } from '@/store/requestStore';
-import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
+import { cardStyle } from '@/theme/styles';
+import { radius, spacing, TOUCH, type } from '@/theme/tokens';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 
-// "📁 Work › Login • edited  ✕": shows which saved request is open, and if it was changed.
-// Renders nothing for a new (unsaved) request.
-export function RequestSourceBanner() {
+// "Saved request 'Get user' in 'My API' • edited   [Update]" (design). Shows which saved request
+// is open and whether it changed. When edited: Update (opens Save, which offers "Update").
+// When not: ✕ detaches it (the editor becomes a new, unsaved request). Nothing for new ones.
+export function RequestSourceBanner({ onUpdate }: { onUpdate: () => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const source = useRequestStore((state) => state.source);
@@ -18,40 +20,61 @@ export function RequestSourceBanner() {
   if (!source) return null;
 
   return (
-    <View
-      style={styles.banner}
-      accessible
-      accessibilityLabel={`Saved request ${source.name} in ${source.collectionName}${edited ? ', edited' : ''}`}
-    >
-      <Ionicons name="folder-outline" size={16} color={colors.primary} />
-      <Text style={styles.text} numberOfLines={1}>
-        <Text style={styles.muted}>{source.collectionName} › </Text>
-        {source.name}
+    <View style={styles.banner}>
+      <Text
+        style={styles.text}
+        numberOfLines={2}
+        accessibilityLabel={`Saved request ${source.name} in ${source.collectionName}${edited ? ', edited' : ''}`}
+      >
+        Saved request &apos;{source.name}&apos; in &apos;{source.collectionName}&apos;
         {edited && <Text style={styles.edited}> • edited</Text>}
       </Text>
-      <Pressable
-        onPress={forgetSource}
-        hitSlop={10}
-        accessibilityRole="button"
-        accessibilityLabel="Detach from saved request"
-      >
-        <Ionicons name="close" size={18} color={colors.textMuted} />
-      </Pressable>
+      {edited ? (
+        <Pressable
+          onPress={onUpdate}
+          accessibilityRole="button"
+          accessibilityLabel={`Update ${source.name}`}
+          style={({ pressed }) => [styles.update, pressed && styles.pressed]}
+        >
+          <Text style={styles.updateText}>Update</Text>
+        </Pressable>
+      ) : (
+        <Pressable
+          onPress={forgetSource}
+          accessibilityRole="button"
+          accessibilityLabel="Detach from saved request"
+          style={({ pressed }) => [styles.close, pressed && styles.pressed]}
+        >
+          <MaterialIcons name="close" size={18} color={colors.onSurfaceVariant} />
+        </Pressable>
+      )}
     </View>
   );
 }
 
 const useStyles = makeStyles((colors) => ({
   banner: {
+    ...cardStyle(colors),
+    backgroundColor: colors.surfaceContainerLow,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.xs,
+    paddingVertical: spacing.xs,
   },
-  text: { flex: 1, color: colors.text, fontSize: fontSize.sm, fontFamily: fonts.semibold },
-  muted: { color: colors.textMuted, fontWeight: '400' },
-  edited: { color: colors.warning, fontFamily: fonts.semibold },
+  text: { flex: 1, ...type.bodySm, color: colors.onSurface },
+  edited: { color: colors.primary, fontFamily: type.labelLg.fontFamily },
+  update: {
+    minHeight: TOUCH,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.full,
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+  },
+  updateText: { ...type.labelLg, color: colors.primary },
+  close: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.7 },
 }));

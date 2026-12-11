@@ -1,24 +1,24 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useNavigation } from 'expo-router';
-import { useHeaderHeight } from 'expo-router/react-navigation';
+import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
-  Pressable,
   ScrollView,
-  Text,
   View,
   type ScrollViewInstance,
 } from 'react-native';
 
+import { EnvironmentPicker } from '@/components/environments/EnvironmentPicker';
 import { CodeExportDialog } from '@/components/request/CodeExportDialog';
 import { RequestBar } from '@/components/request/RequestBar';
 import { RequestEditor } from '@/components/request/RequestEditor';
 import { RequestSourceBanner } from '@/components/request/RequestSourceBanner';
 import { TemplatePicker } from '@/components/request/TemplatePicker';
 import { SaveRequestDialog } from '@/components/request/SaveRequestDialog';
+import { SendDock } from '@/components/request/SendDock';
+import { IconButton } from '@/components/ui/IconButton';
 import { ResponseView } from '@/components/response/ResponseView';
 import { resolveChecks, runChecks, type CheckResult } from '@/features/checks/runChecks';
 import { addHistory, shouldSaveToHistory } from '@/features/history/historyRepo';
@@ -26,18 +26,16 @@ import { useSendRequest } from '@/features/http/useSendRequest';
 import { getRequestSnapshot, useRequestStore } from '@/store/requestStore';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { fonts, fontSize, spacing } from '@/theme/tokens';
-import { makeStyles, useTheme } from '@/theme/useTheme';
+import { radius, spacing } from '@/theme/tokens';
+import { makeStyles } from '@/theme/useTheme';
 
 export default function RequestScreen() {
   const styles = useStyles();
-  const { colors } = useTheme();
-  const headerHeight = useHeaderHeight();
+  const insets = useSafeAreaInsets();
   const db = useSQLiteContext();
   const { send, cancel, reset, loading, response, error } = useSendRequest();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const responseY = useRef(0); // where the "Response" title sits inside the scroll content
-  const navigation = useNavigation();
   const [saveOpen, setSaveOpen] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
   // Results of the checks for the LAST response (they belong to that Send, not to later edits).
@@ -61,50 +59,6 @@ export default function RequestScreen() {
       { text: 'New request', style: 'destructive', onPress: startNewRequest },
     ]);
   }, [reset]);
-
-  // Put "New", "Copy as code", "Speed test" and "Save" buttons in this tab's header (top right).
-  // useLayoutEffect runs before the screen is painted, so the buttons never "pop in".
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      headerRight: () => (
-        <View style={styles.headerButtons}>
-          <Pressable
-            onPress={confirmNewRequest}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="New request"
-          >
-            <Ionicons name="add-circle-outline" size={24} color={colors.primary} />
-          </Pressable>
-          <Pressable
-            onPress={() => setCodeOpen(true)}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Copy request as code"
-          >
-            <Ionicons name="code-slash-outline" size={22} color={colors.primary} />
-          </Pressable>
-          <Pressable
-            onPress={() => router.push('/speed-test')}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Speed test"
-          >
-            <Ionicons name="speedometer-outline" size={22} color={colors.primary} />
-          </Pressable>
-          <Pressable
-            onPress={() => setSaveOpen(true)}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Save request to a collection"
-          >
-            <Ionicons name="bookmark-outline" size={22} color={colors.primary} />
-          </Pressable>
-        </View>
-      ),
-    });
-    // colors/styles: re-render the header buttons when the theme changes.
-  }, [navigation, confirmNewRequest, colors, styles]);
 
   async function handleSend() {
     // Read the latest values at the moment of sending. getState() doesn't subscribe,
@@ -137,39 +91,66 @@ export default function RequestScreen() {
 
   return (
     // Edge-to-edge Android doesn't resize the screen for the keyboard, so this view adds
-    // bottom padding equal to the keyboard. The header height offset keeps the math right.
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior="padding"
-      keyboardVerticalOffset={headerHeight}
-    >
+    // bottom padding equal to the keyboard.
+    <KeyboardAvoidingView style={[styles.screen, { paddingTop: insets.top }]} behavior="padding">
+      {/* Top row (design): environment pill on the left, round actions on the right. */}
+      <View style={styles.header}>
+        <EnvironmentPicker />
+        <View style={styles.actions}>
+          <IconButton
+            icon="note-add"
+            onPress={confirmNewRequest}
+            accessibilityLabel="New request"
+          />
+          <IconButton
+            icon="code"
+            onPress={() => setCodeOpen(true)}
+            accessibilityLabel="Copy request as code"
+          />
+          <IconButton
+            icon="speed"
+            onPress={() => router.push('/speed-test')}
+            accessibilityLabel="Speed test"
+          />
+          <IconButton
+            icon="bookmark-add"
+            onPress={() => setSaveOpen(true)}
+            accessibilityLabel="Save request to a collection"
+          />
+        </View>
+      </View>
+
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={styles.content}
         // Lets a tap on a chip or button work even while the keyboard is open.
         keyboardShouldPersistTaps="handled"
       >
-        <RequestSourceBanner />
-        <RequestBar loading={loading} onSend={handleSend} onCancel={cancel} />
+        <RequestSourceBanner onUpdate={() => setSaveOpen(true)} />
+        <RequestBar loading={loading} onSend={handleSend} />
         <TemplatePicker />
         <RequestEditor />
 
-        <Text
-          style={styles.sectionTitle}
-          // onLayout tells us where this title ended up, so we can scroll to it later.
+        {/* The response "sheet": rounded top, a handle bar, everything about the result. */}
+        <View
+          style={styles.sheet}
+          // onLayout tells us where the sheet ended up, so we can scroll to it after Send.
           onLayout={(event) => {
             responseY.current = event.nativeEvent.layout.y;
           }}
         >
-          Response
-        </Text>
-        <ResponseView
-          loading={loading}
-          response={response}
-          error={error}
-          checkResults={checkResults}
-        />
+          <View style={styles.handle} />
+          <ResponseView
+            loading={loading}
+            response={response}
+            error={error}
+            checkResults={checkResults}
+            onCancel={cancel}
+          />
+        </View>
       </ScrollView>
+
+      <SendDock loading={loading} onSend={handleSend} onCancel={cancel} />
 
       {codeOpen && <CodeExportDialog onClose={() => setCodeOpen(false)} />}
       {saveOpen && (
@@ -184,17 +165,34 @@ export default function RequestScreen() {
 
 const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.lg, gap: spacing.md },
-  headerButtons: {
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.lg,
+    justifyContent: 'space-between',
+    gap: spacing.sm,
     paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.sm,
   },
-  sectionTitle: {
-    color: colors.text,
-    fontSize: fontSize.lg,
-    fontFamily: fonts.bold,
-    marginTop: spacing.md,
+  actions: { flexDirection: 'row', gap: spacing.xs },
+  content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md, gap: 10 },
+  sheet: {
+    marginTop: spacing.xs,
+    padding: 14,
+    gap: 10,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    borderBottomLeftRadius: radius.md,
+    borderBottomRightRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+  },
+  handle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: radius.full,
+    backgroundColor: colors.outlineVariant,
   },
 }));

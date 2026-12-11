@@ -19,7 +19,8 @@ export default function TabsLayout() {
         tabBarHideOnKeyboard: true,
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Request' }} />
+      {/* Request draws its own top row (environment pill + round actions), like the design. */}
+      <Tabs.Screen name="index" options={{ title: 'Request', headerShown: false }} />
       {/* Library draws its own big title, like the design. */}
       <Tabs.Screen name="library" options={{ title: 'Library', headerShown: false }} />
       <Tabs.Screen name="settings" options={{ title: 'Settings' }} />

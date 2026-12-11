@@ -6,7 +6,7 @@ import { ChecksPanel } from '@/components/request/ChecksPanel';
 import { BodyEditor } from '@/components/request/BodyEditor';
 import { KeyValueEditor } from '@/components/request/KeyValueEditor';
 import { Chip } from '@/components/ui/Chip';
-import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
+import { PillTabs } from '@/components/ui/PillTabs';
 import { activeRows } from '@/features/http/activeRows';
 import {
   HEADER_PRESETS,
@@ -14,7 +14,8 @@ import {
   suggestHeaderNames,
 } from '@/features/typing/headerPresets';
 import { useRequestStore } from '@/store/requestStore';
-import { fontSize, spacing } from '@/theme/tokens';
+import { cardStyle } from '@/theme/styles';
+import { spacing, type } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
 
 type EditorTab = 'params' | 'headers' | 'body' | 'auth' | 'checks';
@@ -25,6 +26,7 @@ function withCount(label: string, count: number): string {
 
 // Params | Headers | Body | Auth | Checks tabs.
 export function RequestEditor() {
+  const styles = useStyles();
   // Which tab is open is UI state that only this component cares about → local useState.
   const [tab, setTab] = useState<EditorTab>('params');
 
@@ -37,7 +39,7 @@ export function RequestEditor() {
 
   return (
     <>
-      <SegmentedTabs
+      <PillTabs
         options={[
           { value: 'params', label: withCount('Params', paramCount) },
           { value: 'headers', label: withCount('Headers', headerCount) },
@@ -49,11 +51,14 @@ export function RequestEditor() {
         onChange={setTab}
       />
 
-      {tab === 'params' && <ParamsPanel />}
-      {tab === 'headers' && <HeadersPanel />}
-      {tab === 'body' && <BodyPanel />}
-      {tab === 'auth' && <AuthPanel />}
-      {tab === 'checks' && <ChecksPanel />}
+      {/* The open section sits in a white card (design). */}
+      <View style={styles.card}>
+        {tab === 'params' && <ParamsPanel />}
+        {tab === 'headers' && <HeadersPanel />}
+        {tab === 'body' && <BodyPanel />}
+        {tab === 'auth' && <AuthPanel />}
+        {tab === 'checks' && <ChecksPanel />}
+      </View>
     </>
   );
 }
@@ -85,6 +90,7 @@ function HeadersPanel() {
           <Chip
             key={preset.label}
             label={`+ ${preset.label}`}
+            variant="outline"
             selected={false}
             onPress={() => setHeaders(applyHeaderPreset(headers, preset.headers))}
           />
@@ -134,6 +140,7 @@ function BodyPanel() {
 }
 
 const useStyles = makeStyles((colors) => ({
-  warning: { color: colors.warning, fontSize: fontSize.sm },
+  card: { ...cardStyle(colors), padding: 10, gap: spacing.sm },
+  warning: { ...type.bodySm, color: colors.statusWarning },
   presets: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
 }));

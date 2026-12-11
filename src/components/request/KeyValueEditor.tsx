@@ -1,4 +1,4 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Input } from '@/components/ui/Input';
 import { rowsToText, textToRows } from '@/features/typing/bulkEdit';
-import { fonts, fontSize, spacing } from '@/theme/tokens';
+import { spacing, TOUCH, type } from '@/theme/tokens';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 import { createKeyValue, type KeyValue } from '@/types/http';
 
@@ -64,17 +64,17 @@ export function KeyValueEditor({
   const modeSwitch = canBulkEdit && (
     <Pressable
       onPress={() => setBulkText(bulkText === null ? rowsToText(rows) : null)}
-      hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={bulkText === null ? 'Switch to bulk edit' : 'Switch to key-value edit'}
       style={styles.modeSwitch}
     >
-      <Ionicons
-        name={bulkText === null ? 'document-text-outline' : 'list-outline'}
-        size={16}
-        color={colors.primary}
+      {/* "Bulk edit [☐]" like the design: the box is ticked while editing as text. */}
+      <Text style={styles.modeText}>Bulk edit</Text>
+      <MaterialIcons
+        name={bulkText === null ? 'check-box-outline-blank' : 'check-box'}
+        size={22}
+        color={bulkText === null ? colors.outline : colors.primary}
       />
-      <Text style={styles.modeText}>{bulkText === null ? 'Bulk edit' : 'Key-value edit'}</Text>
     </Pressable>
   );
 
@@ -114,15 +114,15 @@ export function KeyValueEditor({
                 accessibilityState={{ checked: row.enabled }}
                 hitSlop={8}
               >
-                <Ionicons
-                  name={row.enabled ? 'checkbox' : 'square-outline'}
+                <MaterialIcons
+                  name={row.enabled ? 'check-box' : 'check-box-outline-blank'}
                   size={22}
-                  color={row.enabled ? colors.primary : colors.textMuted}
+                  color={row.enabled ? colors.primary : colors.outline}
                 />
               </Pressable>
 
               <Input
-                style={[styles.input, !row.enabled && styles.disabled]}
+                style={[styles.input, styles.keyInput, !row.enabled && styles.disabled]}
                 value={row.key}
                 onChangeText={(key) => updateRow(row.id, { key })}
                 onFocus={() => setFocusedKeyRow(row.id)}
@@ -143,9 +143,9 @@ export function KeyValueEditor({
                 onPress={() => removeRow(row.id)}
                 accessibilityRole="button"
                 accessibilityLabel={`Remove row ${index + 1}`}
-                hitSlop={8}
+                style={styles.remove}
               >
-                <Ionicons name="close" size={22} color={colors.danger} />
+                <MaterialIcons name="close" size={18} color={colors.onSurfaceVariant} />
               </Pressable>
             </View>
             {suggestions.length > 0 && (
@@ -179,20 +179,35 @@ export function KeyValueEditor({
 }
 
 const useStyles = makeStyles((colors) => ({
-  modeSwitch: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end' },
-  modeText: { color: colors.primary, fontSize: fontSize.sm, fontFamily: fonts.semibold },
+  modeSwitch: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    alignSelf: 'flex-end',
+    minHeight: TOUCH,
+    paddingHorizontal: spacing.sm,
+  },
+  modeText: { ...type.labelLg, color: colors.onSurface },
   bulkInput: {
     minHeight: 140,
     textAlignVertical: 'top',
-    fontFamily: fonts.mono,
-    fontSize: fontSize.sm,
+    ...type.monoSm,
   },
   container: { gap: spacing.sm },
   footer: { flexDirection: 'row', gap: spacing.sm },
   rowGroup: { gap: spacing.xs },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, paddingLeft: 30 },
-  input: { flex: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, paddingLeft: 28 },
+  // Soft beige fields without a border, in mono (design). The key is the narrower one.
+  input: {
+    flex: 2,
+    borderWidth: 0,
+    backgroundColor: colors.surfaceContainerLow,
+    paddingHorizontal: spacing.sm,
+    ...type.monoSm,
+  },
+  keyInput: { flex: 1.2 },
+  remove: { width: 40, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.5 },
-  empty: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'center' },
+  empty: { ...type.bodySm, color: colors.onSurfaceVariant, textAlign: 'center' },
 }));

@@ -2,30 +2,30 @@ import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Text, View } from 'react-native';
 
-import { fontSize, fonts, radius, spacing } from '@/theme/tokens';
+import { radius, spacing, type } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
 
-// The cast (like Duolingo's characters): Microsoft Fluent 3D people (MIT license, see
-// assets/characters/LICENSE-fluentui-emoji.txt). Each one has a JOB, so the same character
-// always means the same kind of moment, and users learn to read them at a glance.
+// The cast: the redesign's clay-style 3D characters (generated in our Google Stitch design
+// project), each with a fixed JOB so the same face always means the same kind of moment.
+// Square JPEGs on a cream background, so they're shown in a rounded frame (like the design).
 const CAST = {
-  coder: require('../../../assets/characters/coder.png'), // getting started, tips
-  astronaut: require('../../../assets/characters/astronaut.png'), // sending
-  mechanic: require('../../../assets/characters/mechanic.png'), // errors
-  hero: require('../../../assets/characters/hero.png'), // all checks passed
-  detective: require('../../../assets/characters/detective.png'), // failed checks, no results
-  scientist: require('../../../assets/characters/scientist.png'), // speed test
-  ninja: require('../../../assets/characters/ninja.png'), // secrets, privacy
-  shrug: require('../../../assets/characters/shrug.png'), // nothing here yet
-  tipper: require('../../../assets/characters/tipper.png'), // empty collections, hints
-  teacher: require('../../../assets/characters/teacher.png'), // onboarding
-  ok: require('../../../assets/characters/ok.png'), // done, saved
+  coder: require('../../../assets/cast/coder.jpg'), // getting started, empty request
+  astronaut: require('../../../assets/cast/astronaut.jpg'), // sending
+  mechanic: require('../../../assets/cast/mechanic.jpg'), // network error / timeout
+  hero: require('../../../assets/cast/superhero.jpg'), // all checks passed
+  detective: require('../../../assets/cast/detective.jpg'), // bad request, failed checks, no results
+  scientist: require('../../../assets/cast/scientist.jpg'), // speed test
+  ninja: require('../../../assets/cast/ninja.jpg'), // secrets, privacy
+  shrug: require('../../../assets/cast/shrug.jpg'), // nothing here yet
+  tipper: require('../../../assets/cast/tipping.jpg'), // empty collections, hints
+  teacher: require('../../../assets/cast/teacher.jpg'), // onboarding
 } as const;
 
 export type CharacterName = keyof typeof CAST;
 
 type CharacterProps = {
   who: CharacterName;
+  title?: string; // bold first line of the bubble ("Ready when you are")
   says?: string; // a speech bubble next to the character
   size?: number;
   layout?: 'row' | 'column'; // bubble beside (row) or below (column) the character
@@ -33,7 +33,7 @@ type CharacterProps = {
 
 // A 3D character, optionally saying something in a speech bubble.
 // It "pops" in, then bobs gently, unless the user turned on "reduce motion".
-export function Character({ who, says, size = 88, layout = 'row' }: CharacterProps) {
+export function Character({ who, title, says, size = 64, layout = 'row' }: CharacterProps) {
   const styles = useStyles();
   // Animated values are created ONCE (useState's initializer runs only on the first render).
   // Not useRef(...).current: reading a ref during render breaks the React Compiler's rules.
@@ -84,20 +84,19 @@ export function Character({ who, says, size = 88, layout = 'row' }: CharacterPro
       style={[styles.wrap, layout === 'column' && styles.column]}
       // Read as one sentence by screen readers: what the character SAYS matters, not the picture.
       accessible={says !== undefined}
-      accessibilityLabel={says}
+      accessibilityLabel={title && says ? `${title}. ${says}` : says}
     >
       <Animated.View style={{ transform, opacity: pop }}>
         <Image
           source={CAST[who]}
-          style={{ width: size, height: size }}
-          contentFit="contain"
+          style={[styles.portrait, { width: size, height: size }]}
+          contentFit="cover"
           accessible={false}
         />
       </Animated.View>
       {says && (
         <View style={[styles.bubble, layout === 'column' && styles.bubbleColumn]}>
-          {/* The little triangle "tail" pointing at the character. */}
-          <View style={layout === 'row' ? styles.tailLeft : styles.tailUp} />
+          {title && <Text style={styles.title}>{title}</Text>}
           <Text style={styles.text}>{says}</Text>
         </View>
       )}
@@ -105,46 +104,23 @@ export function Character({ who, says, size = 88, layout = 'row' }: CharacterPro
   );
 }
 
-const TAIL = 8;
-
 const useStyles = makeStyles((colors) => ({
   wrap: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   column: { flexDirection: 'column', gap: spacing.md },
+  // The character sits in a rounded square with a thin warm border (design).
+  portrait: { borderRadius: radius.md, borderWidth: 1, borderColor: colors.outlineVariant },
+  // The design's bubble: a soft card, title + a short line of text.
   bubble: {
-    flexShrink: 1,
-    backgroundColor: colors.card,
+    flex: 1,
+    backgroundColor: colors.surfaceContainerLow,
     borderRadius: radius.md,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: colors.border,
-    borderBottomColor: colors.borderStrong,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
+    paddingVertical: spacing.sm,
+    gap: 2,
   },
-  bubbleColumn: { alignSelf: 'stretch' },
-  // CSS-style triangle: a zero-size box with thick borders, only one of them colored.
-  tailLeft: {
-    position: 'absolute',
-    left: -TAIL - 2,
-    top: '50%',
-    marginTop: -TAIL,
-    borderTopWidth: TAIL,
-    borderBottomWidth: TAIL,
-    borderRightWidth: TAIL,
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
-    borderRightColor: colors.border,
-  },
-  tailUp: {
-    position: 'absolute',
-    top: -TAIL - 2,
-    alignSelf: 'center',
-    borderLeftWidth: TAIL,
-    borderRightWidth: TAIL,
-    borderBottomWidth: TAIL,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-    borderBottomColor: colors.border,
-  },
-  text: { color: colors.text, fontFamily: fonts.semibold, fontSize: fontSize.md, lineHeight: 21 },
+  bubbleColumn: { alignSelf: 'stretch', flex: 0 },
+  title: { ...type.titleMd, color: colors.onSurface },
+  text: { ...type.bodySm, color: colors.onSurfaceVariant },
 }));
