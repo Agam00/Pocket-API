@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlashList } from '@shopify/flash-list';
 import { router, Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -6,6 +5,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
+import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/ScreenStates';
 import { TextPromptDialog } from '@/components/ui/TextPromptDialog';
 import {
@@ -15,10 +15,8 @@ import {
 } from '@/features/environments/environmentsRepo';
 import { useFocusData } from '@/hooks/useFocusData';
 import { useSettingsStore } from '@/store/settingsStore';
-import { fonts, fontSize, spacing } from '@/theme/tokens';
-import { makeStyles, useTheme } from '@/theme/useTheme';
-import { Emoji } from '@/components/ui/Emoji';
-import { StatusBadge } from '@/components/ui/Pills';
+import { radius, spacing, TOUCH, type } from '@/theme/tokens';
+import { makeStyles } from '@/theme/useTheme';
 import { cardStyle } from '@/theme/styles';
 import { createKeyValue } from '@/types/http';
 
@@ -27,7 +25,6 @@ const STARTER_VARIABLES = () => [{ ...createKeyValue(), key: 'baseUrl', value: '
 
 export default function EnvironmentsScreen() {
   const styles = useStyles();
-  const { colors } = useTheme();
   const db = useSQLiteContext();
   const fetchEnvironments = useCallback(() => listEnvironments(db), [db]);
   const { data: environments, error, reload } = useFocusData(fetchEnvironments);
@@ -46,7 +43,16 @@ export default function EnvironmentsScreen() {
     router.push({ pathname: '/environments/[id]', params: { id: String(id) } });
   }
 
-  const header = <Stack.Screen options={{ title: 'Environments' }} />;
+  // Design 14 header: ← Environments, and a small "+ New" on the right.
+  const header = (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <ScreenHeader
+        title="Environments"
+        right={<Button title="+ New" onPress={() => setCreating(true)} />}
+      />
+    </>
+  );
   const dialog = creating && (
     <TextPromptDialog
       title="New environment"
@@ -57,12 +63,24 @@ export default function EnvironmentsScreen() {
     />
   );
 
-  if (error) return <ErrorState message={error} onRetry={reload} />;
-  if (environments === null) return <LoadingState />;
+  if (error)
+    return (
+      <View style={styles.screen}>
+        {header}
+        <ErrorState message={error} onRetry={reload} />
+      </View>
+    );
+  if (environments === null)
+    return (
+      <View style={styles.screen}>
+        {header}
+        <LoadingState />
+      </View>
+    );
 
   if (environments.length === 0) {
     return (
-      <>
+      <View style={styles.screen}>
         {header}
         <EmptyState
           emoji="globe"
@@ -75,7 +93,7 @@ export default function EnvironmentsScreen() {
           action={<Button title="New environment" onPress={() => setCreating(true)} />}
         />
         {dialog}
-      </>
+      </View>
     );
   }
 
@@ -85,53 +103,46 @@ export default function EnvironmentsScreen() {
       <FlashList
         data={environments}
         keyExtractor={(environment) => String(environment.id)}
+        contentContainerStyle={styles.list}
         renderItem={({ item }) => {
           const isActive = item.id === activeId;
           const count = item.variables.filter((v) => v.key.trim() !== '').length;
           return (
+            // Tap the card to make it the active environment (tap again to turn it off);
+            // "Edit" opens its variables.
             <View style={[styles.row, isActive && styles.rowActive]}>
-              {/* The radio button makes it active; the rest of the row opens the editor. */}
               <Pressable
                 onPress={() => setActiveId(isActive ? null : item.id)}
-                hitSlop={10}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: isActive }}
                 accessibilityLabel={`Use ${item.name}`}
+                style={({ pressed }) => [styles.main, pressed && styles.pressed]}
               >
-                <Ionicons
-                  name={isActive ? 'radio-button-on' : 'radio-button-off'}
-                  size={22}
-                  color={isActive ? colors.primary : colors.textMuted}
-                />
+                <View style={styles.nameRow}>
+                  <Text style={styles.name} numberOfLines={1}>
+                    {item.name}
+                  </Text>
+                  {isActive && (
+                    <View style={styles.activePill}>
+                      <Text style={styles.activeText}>Active</Text>
+                    </View>
+                  )}
+                </View>
+                <Text style={styles.muted}>
+                  {count} {count === 1 ? 'variable' : 'variables'}
+                </Text>
               </Pressable>
               <Pressable
                 onPress={() => openEnvironment(item)}
                 accessibilityRole="button"
                 accessibilityLabel={`Edit ${item.name}`}
-                style={({ pressed }) => [styles.main, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.edit, pressed && styles.pressed]}
               >
-                <Emoji name="globe" size={32} />
-                <View style={styles.texts}>
-                  <Text style={styles.name}>{item.name}</Text>
-                  <Text style={styles.muted}>
-                    {count} {count === 1 ? 'variable' : 'variables'}
-                  </Text>
-                </View>
-                {isActive && <StatusBadge status={200} label="Active" small />}
-                <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+                <Text style={styles.editText}>Edit</Text>
               </Pressable>
             </View>
           );
         }}
-        ListHeaderComponent={
-          <View style={styles.listHeader}>
-            <Button
-              title="+ New environment"
-              variant="secondary"
-              onPress={() => setCreating(true)}
-            />
-          </View>
-        }
       />
       {dialog}
     </View>
@@ -140,28 +151,36 @@ export default function EnvironmentsScreen() {
 
 const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
-  listHeader: { padding: spacing.lg },
-  // A chunky card per environment; the active one gets an indigo border.
+  list: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.lg },
+  // White card; the active one gets a teal border and an "Active" pill.
   row: {
     ...cardStyle(colors),
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    marginHorizontal: spacing.lg,
+    gap: spacing.sm,
     marginBottom: spacing.sm,
     paddingLeft: spacing.md,
-  },
-  rowActive: { borderColor: colors.primary, borderBottomColor: colors.primaryEdge },
-  main: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.md,
     paddingRight: spacing.md,
   },
+  rowActive: { borderColor: colors.secondary },
+  main: { flex: 1, gap: 2, paddingVertical: spacing.md },
   pressed: { opacity: 0.6 },
-  texts: { flex: 1, gap: 2 },
-  name: { color: colors.text, fontSize: fontSize.md, fontFamily: fonts.semibold },
-  muted: { color: colors.textMuted, fontSize: fontSize.sm },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  name: { flexShrink: 1, ...type.titleMd, color: colors.onSurface },
+  activePill: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radius.full,
+    backgroundColor: colors.secondaryContainer,
+  },
+  activeText: { ...type.labelSm, color: colors.onSecondaryContainer },
+  muted: { ...type.bodySm, color: colors.onSurfaceVariant },
+  edit: {
+    minHeight: TOUCH,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.full,
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceContainer,
+  },
+  editText: { ...type.labelLg, color: colors.onSurface },
 }));

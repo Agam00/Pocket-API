@@ -16,7 +16,8 @@ type ChipProps = {
   icon?: IconName;
   // choice (default): soft pill, solid primary when selected (Settings, filters…)
   // outline: white pill with a border, for actions like templates
-  variant?: 'choice' | 'outline';
+  // filter: like choice, but selected = dark ink pill (History's All / Success / Errors)
+  variant?: 'choice' | 'outline' | 'filter';
 };
 
 // A 48 px pill (from the design). Choice chips: beige when off, burnt orange when on.
@@ -31,9 +32,11 @@ export function Chip({
 }: ChipProps) {
   const styles = useStyles();
   const { colors } = useTheme();
-  const fill = color ?? colors.primary;
+  const fill = color ?? (variant === 'filter' ? colors.onSurface : colors.primary);
   const fg = selected
-    ? colors.onPrimary
+    ? variant === 'filter'
+      ? colors.background
+      : colors.onPrimary
     : variant === 'outline'
       ? colors.onSurface
       : colors.onSurfaceVariant;

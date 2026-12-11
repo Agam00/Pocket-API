@@ -85,6 +85,7 @@
   - [11.1 Foundation: design system + 3-tab navigation](#111-foundation-design-system--3-tab-navigation)
   - [11.2 Request screen + the clay cast](#112-request-screen--the-clay-cast)
   - [11.3 Sheets, Speed test and Scan QR](#113-sheets-speed-test-and-scan-qr)
+  - [11.4 Library, Settings, Environments and Onboarding](#114-library-settings-environments-and-onboarding)
 
 ---
 
@@ -5881,6 +5882,36 @@ Min (the good number) is **green**, Max (the worst) is **primary orange**; the s
 ### Idea 4 — Don't screenshot the camera
 
 Testing the scan screen on a real phone would capture whatever the camera sees (your room, people). We checked it with the typechecker and lint, and its permission state in the E2E flow, instead of taking camera screenshots.
+
+---
+
+## 11.4 Library, Settings, Environments and Onboarding
+
+**What changed (design screens 1, 10–14)**
+
+- **Library**: a big "Library" title with an action on the right, and a **Collections | History** switcher with icons. The action changes with the section: **New collection** (orange) or **Clear all** (soft pill, red text).
+- **Collections**: white cards with the name, "N requests • Hold to rename or delete" and a chevron. Search is now "Search all saved requests…".
+- **History**: a search bar, **All / Success / Errors** filter pills (the chosen one is a dark ink pill), "3 of 12" on the right, and cards with **[METHOD] [STATUS]** and "142 ms • 5m ago" on top and the URL in mono underneath.
+- **Collection detail**: its own header (← name, "N saved requests", ⋮ to rename or delete the collection). Rows show [METHOD] Name with the URL under it and a 48 px ⋮. The ⋮ menu is a **2×2 grid** (Rename, Duplicate, Move to…, Delete in red).
+- **Settings**: a big title, an **Environments** link card ("Active: Dev" in teal), then 3 grouped cards with **equal-width option pills**, a **checkbox** for "Protect secrets", and Backup + About ("Pocket API v1.0.0 • Offline-first", "Source code").
+- **Environments**: a header with **+ New**. **Tap a card to make it active** (it gets a teal border and an "Active" pill); **Edit** opens it. The editor is one card with Name, Variables, the ninja's Secrets bubble, and **Delete | Share | Save**, plus a "Screenshots blocked" chip in the header.
+- **Onboarding**: a rocket logo, one white card per step (character, "Step 1 of 3", big title), small previews of the other steps (tap one to jump there), dots, and **Next | Get started →**.
+
+### Idea 1 — One header, many screens: `ScreenHeader`
+
+Collection detail, Environments and the environment editor all need "← title, subtitle, something on the right". That's one component now, so they all look the same and every Back button has 48 px of room. Screens using it hide the native header with `headerShown: false`.
+
+### Idea 2 — "Render props": let the parent draw, let the child choose
+
+The Library header (title + switcher) belongs to the parent, but the button inside it ("New collection" or "Clear all") belongs to each pane. The parent hands each pane a function, `renderHeader(action)`. The pane calls it with its own button and places the result above its list. Neither side needs to know the other's internals.
+
+### Idea 3 — Fewer controls, same features
+
+Environments used to have a radio button **and** a tappable row. Now the whole card means "use this one" and a clear **Edit** button means "change it". The design removes a control without removing a feature.
+
+### Idea 4 — Privacy while testing on a real phone
+
+Notifications and calls can pop up over the app at any moment, so a screenshot can capture them. We delete those screenshots straight away and never repeat what they showed. Turning on **Do Not Disturb** before a test session avoids the problem.
 
 ---
 

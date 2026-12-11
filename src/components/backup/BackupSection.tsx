@@ -1,10 +1,8 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ComponentProps } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 
-import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
 import { shareJsonFile, pickJsonFile } from '@/features/backup/backupFile';
 import {
   backupFileName,
@@ -14,8 +12,8 @@ import {
   type BackupSummary,
 } from '@/features/backup/backupFormat';
 import { exportAll, importBackup } from '@/features/backup/backupRepo';
-import { fonts, fontSize, spacing } from '@/theme/tokens';
-import { makeStyles, useTheme } from '@/theme/useTheme';
+import { spacing, type } from '@/theme/tokens';
+import { makeStyles } from '@/theme/useTheme';
 
 export function describeSummary(s: BackupSummary): string {
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -73,62 +71,40 @@ export function BackupSection() {
     );
   }
 
-  return (
-    <Card emoji="floppy" title="Backup">
-      <Row
-        icon="cloud-upload-outline"
-        title="Back up to a file"
-        subtitle="Collections and environments. Secrets are not included."
-        onPress={handleBackUp}
-        disabled={busy}
-      />
-      <Row
-        icon="cloud-download-outline"
-        title="Import from a file"
-        subtitle="Adds to your data. Nothing is deleted."
-        onPress={handleImport}
-        disabled={busy}
-      />
-    </Card>
-  );
-}
-
-function Row({
-  icon,
-  title,
-  subtitle,
-  onPress,
-  disabled,
-}: {
-  icon: ComponentProps<typeof Ionicons>['name'];
-  title: string;
-  subtitle: string;
-  onPress: () => void;
-  disabled: boolean;
-}) {
+  // Design: a label and two soft pills side by side. Settings puts this inside its last card.
   const styles = useStyles();
-  const { colors } = useTheme();
   return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      style={({ pressed }) => [styles.row, (pressed || disabled) && styles.pressed]}
-    >
-      <Ionicons name={icon} size={22} color={colors.primary} />
-      <View style={styles.texts}>
-        <Text style={styles.title}>{title}</Text>
-        <Text style={styles.help}>{subtitle}</Text>
+    <View style={styles.section}>
+      <Text style={styles.label}>Backup (never includes secrets)</Text>
+      <View style={styles.row}>
+        <View style={styles.flex}>
+          <Button
+            title="Back up to a file"
+            icon="upload-file"
+            variant="secondary"
+            onPress={handleBackUp}
+            disabled={busy}
+            fullWidth
+          />
+        </View>
+        <View style={styles.flex}>
+          <Button
+            title="Import from a file"
+            icon="file-download"
+            variant="secondary"
+            onPress={handleImport}
+            disabled={busy}
+            fullWidth
+          />
+        </View>
       </View>
-    </Pressable>
+    </View>
   );
 }
 
 const useStyles = makeStyles((colors) => ({
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  pressed: { opacity: 0.6 },
-  texts: { flex: 1, gap: 2 },
-  title: { color: colors.text, fontSize: fontSize.md, fontFamily: fonts.semibold },
-  help: { color: colors.textMuted, fontSize: fontSize.sm },
+  section: { gap: spacing.sm },
+  label: { ...type.labelLg, color: colors.onSurface },
+  row: { flexDirection: 'row', gap: spacing.sm },
+  flex: { flex: 1 },
 }));

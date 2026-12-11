@@ -1,11 +1,12 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, ScrollView, Text, View } from 'react-native';
-import { useHeaderHeight } from 'expo-router/react-navigation';
 
 import { KeyValueEditor } from '@/components/request/KeyValueEditor';
 import { Button } from '@/components/ui/Button';
+import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { Input } from '@/components/ui/Input';
 import { EmptyState, LoadingState } from '@/components/ui/ScreenStates';
 import { validateName } from '@/features/collections/collectionsRepo';
@@ -21,20 +22,21 @@ import { backupFileName, createBackup } from '@/features/backup/backupFormat';
 import { useProtectSecrets } from '@/hooks/useProtectSecrets';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { fontSize, spacing } from '@/theme/tokens';
-import { makeStyles } from '@/theme/useTheme';
+import { radius, spacing, type } from '@/theme/tokens';
+import { cardStyle } from '@/theme/styles';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 import { Character } from '@/components/ui/Character';
-import { Card } from '@/components/ui/Card';
 import type { KeyValue } from '@/types/http';
 
 // Edit one environment: its name and its variables. Changes are kept in local state until
 // you tap Save (so you can back out of a mistake).
 export default function EnvironmentScreen() {
   const styles = useStyles();
+  const { colors } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const environmentId = Number(id);
   const db = useSQLiteContext();
-  const headerHeight = useHeaderHeight();
+  const protectSecrets = useSettingsStore((state) => state.protectSecrets);
   // This screen shows Secrets: block screenshots and screen recording while it's open.
   useProtectSecrets();
 
@@ -119,79 +121,108 @@ export default function EnvironmentScreen() {
     );
   }
 
-  if (loaded === undefined) return <LoadingState />;
+  // Design 14 header: ← name, and a small chip when screenshots are blocked here.
+  const header = (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <ScreenHeader
+        title={loaded?.name ?? 'Environment'}
+        right={
+          protectSecrets ? (
+            <View style={styles.blocked} accessibilityLabel="Screenshots blocked on this screen">
+              <MaterialIcons name="screenshot-monitor" size={14} color={colors.onSurfaceVariant} />
+              <Text style={styles.blockedText}>Screenshots blocked</Text>
+            </View>
+          ) : null
+        }
+      />
+    </>
+  );
+
+  if (loaded === undefined)
+    return (
+      <View style={styles.screen}>
+        {header}
+        <LoadingState />
+      </View>
+    );
   if (loaded === null) {
     return (
-      <EmptyState
-        emoji="search"
-        character="detective"
-        title="Environment not found"
-        subtitle="It may have been deleted."
-      />
+      <View style={styles.screen}>
+        {header}
+        <EmptyState
+          emoji="search"
+          character="detective"
+          title="Environment not found"
+          subtitle="It may have been deleted."
+        />
+      </View>
     );
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior="padding"
-      keyboardVerticalOffset={headerHeight}
-    >
-      <Stack.Screen options={{ title: loaded.name }} />
+    <KeyboardAvoidingView style={styles.screen} behavior="padding">
+      {header}
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Card emoji="memo" title="Name">
-          <Input
-            value={name}
-            onChangeText={(text) => {
-              setName(text);
-              setError(null);
-            }}
-            autoCapitalize="sentences"
-            accessibilityLabel="Environment name"
-          />
-        </Card>
+        <View style={styles.card}>
+          <View style={styles.group}>
+            <Text style={styles.label}>Name</Text>
+            <Input
+              value={name}
+              onChangeText={(text) => {
+                setName(text);
+                setError(null);
+              }}
+              autoCapitalize="sentences"
+              accessibilityLabel="Environment name"
+            />
+          </View>
 
-        <Card
-          emoji="globe"
-          title="Variables"
-          subtitle="Use them in a request as {{name}}, e.g. {{baseUrl}}/users or a header Authorization: Bearer {{token}}."
-        >
-          <KeyValueEditor
-            rows={variables}
-            onChange={setVariables}
-            keyPlaceholder="Variable"
-            valuePlaceholder="Value"
-            emptyText="No variables yet."
-          />
-        </Card>
+          <View style={styles.group}>
+            <Text style={styles.label}>Variables ({'{{name}}'})</Text>
+            <KeyValueEditor
+              rows={variables}
+              onChange={setVariables}
+              keyPlaceholder="Variable"
+              valuePlaceholder="Value"
+              emptyText="No variables yet."
+            />
+          </View>
 
-        <Card emoji="key" title="Secrets 🔒">
-          <Character
-            who="ninja"
-            size={64}
-            says="I keep these hidden: encrypted on this phone, never in backups or screenshots."
-          />
-          <Text style={styles.help}>
-            For tokens, passwords and API keys. Used exactly like variables ({'{{token}}'}), but
-            encrypted on this phone and never written to the app database. History and collections
-            keep only {'{{token}}'}, never the value.
-          </Text>
-          <KeyValueEditor
-            rows={secrets}
-            onChange={setSecrets}
-            keyPlaceholder="Secret"
-            valuePlaceholder="Value"
-            emptyText="No secrets yet."
-            secureValues
-          />
-        </Card>
+          <View style={styles.group}>
+            <Character
+              who="ninja"
+              size={56}
+              title="Secrets"
+              says="Encrypted on this phone, never in backups or screenshots."
+            />
+            <Text style={styles.help}>
+              For tokens, passwords and API keys. Use them like variables ({'{{token}}'}); History
+              and collections keep only {'{{token}}'}, never the value.
+            </Text>
+            <KeyValueEditor
+              rows={secrets}
+              onChange={setSecrets}
+              keyPlaceholder="Secret"
+              valuePlaceholder="Value"
+              emptyText="No secrets yet."
+              secureValues
+            />
+          </View>
 
-        {error && <Text style={styles.error}>{error}</Text>}
+          {error && <Text style={styles.error}>{error}</Text>}
 
-        <View style={styles.actions}>
-          <Button title="Delete" variant="secondary" onPress={confirmDelete} />
-          <Button title="Share" variant="secondary" onPress={handleShare} />
-          <Button title="Save" onPress={handleSave} />
+          <View style={styles.actions}>
+            <View style={styles.flex}>
+              <Button title="Delete" variant="danger" onPress={confirmDelete} fullWidth />
+            </View>
+            <View style={styles.flex}>
+              <Button title="Share" variant="secondary" onPress={handleShare} fullWidth />
+            </View>
+            <View style={styles.flex}>
+              <Button title="Save" onPress={handleSave} fullWidth />
+            </View>
+          </View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -200,8 +231,22 @@ export default function EnvironmentScreen() {
 
 const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.lg, gap: spacing.lg },
-  help: { color: colors.textMuted, fontSize: fontSize.sm },
-  error: { color: colors.danger, fontSize: fontSize.sm },
-  actions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.md },
+  content: { padding: spacing.lg },
+  card: { ...cardStyle(colors), borderRadius: radius.lg, padding: 14, gap: spacing.lg },
+  group: { gap: spacing.sm },
+  label: { ...type.labelLg, color: colors.onSurface },
+  help: { ...type.bodySm, color: colors.onSurfaceVariant },
+  error: { ...type.bodySm, color: colors.error },
+  actions: { flexDirection: 'row', gap: spacing.sm, paddingTop: spacing.xs },
+  flex: { flex: 1 },
+  blocked: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.full,
+    backgroundColor: colors.surfaceContainer,
+  },
+  blockedText: { ...type.labelSm, color: colors.onSurfaceVariant },
 }));

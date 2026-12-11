@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,41 +10,48 @@ import { makeStyles } from '@/theme/useTheme';
 
 type Section = 'collections' | 'history';
 
-// Library (from the redesign): Collections and History were two tabs; now they share one tab
-// with a switcher at the top. Fewer tabs = bigger, easier targets in the bottom bar.
+// Library (design 10 / 12): Collections and History share one tab with a switcher. The header's
+// action depends on the section ("New collection" / "Clear all"), so each pane draws the
+// header itself, with the title and switcher handed to it by `renderHeader`.
 export default function LibraryScreen() {
   const styles = useStyles();
   const { top } = useSafeAreaInsets();
   const [section, setSection] = useState<Section>('collections');
 
-  return (
-    <View style={[styles.screen, { paddingTop: top }]}>
-      <View style={styles.header}>
+  const renderHeader = (action: ReactNode) => (
+    <View style={styles.header}>
+      <View style={styles.titleRow}>
         <Text style={styles.title} accessibilityRole="header">
           Library
         </Text>
-        <SegmentedTabs
-          options={[
-            { value: 'collections', label: 'Collections' },
-            { value: 'history', label: 'History' },
-          ]}
-          value={section}
-          onChange={setSection}
-        />
+        {action}
       </View>
+      <SegmentedTabs
+        options={[
+          { value: 'collections', label: 'Collections', icon: 'folder' },
+          { value: 'history', label: 'History', icon: 'history' },
+        ]}
+        value={section}
+        onChange={setSection}
+      />
+    </View>
+  );
+
+  return (
+    <View style={[styles.screen, { paddingTop: top }]}>
       {/* Only the visible pane is mounted: it loads its data when it appears. */}
-      {section === 'collections' ? <CollectionsPane /> : <HistoryPane />}
+      {section === 'collections' ? (
+        <CollectionsPane renderHeader={renderHeader} />
+      ) : (
+        <HistoryPane renderHeader={renderHeader} />
+      )}
     </View>
   );
 }
 
 const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
-  header: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.sm,
-    gap: spacing.md,
-  },
+  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.md },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { ...type.headlineLg, color: colors.onSurface },
 }));

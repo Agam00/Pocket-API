@@ -1,8 +1,8 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useState } from 'react';
+import { type ReactNode, useCallback, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 
 import { SavedRequestSearchResults } from '@/components/collections/SavedRequestSearchResults';
@@ -18,15 +18,18 @@ import {
   type Collection,
 } from '@/features/collections/collectionsRepo';
 import { useFocusData } from '@/hooks/useFocusData';
-import { fonts, fontSize, spacing } from '@/theme/tokens';
+import { spacing, type } from '@/theme/tokens';
 import { cardStyle } from '@/theme/styles';
-import { Emoji } from '@/components/ui/Emoji';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 
 // Which name dialog is open (if any).
 type Prompt = { mode: 'create' } | { mode: 'rename'; collection: Collection } | null;
 
-export function CollectionsPane() {
+export function CollectionsPane({
+  renderHeader,
+}: {
+  renderHeader: (action: ReactNode) => ReactNode;
+}) {
   const styles = useStyles();
   const { colors } = useTheme();
   const db = useSQLiteContext();
@@ -86,12 +89,33 @@ export function CollectionsPane() {
     />
   );
 
-  if (error) return <ErrorState message={error} onRetry={reload} />;
-  if (collections === null) return <LoadingState />;
+  const header = renderHeader(
+    <Button
+      title="New collection"
+      icon="create-new-folder"
+      onPress={() => setPrompt({ mode: 'create' })}
+    />,
+  );
+
+  if (error)
+    return (
+      <>
+        {header}
+        <ErrorState message={error} onRetry={reload} />
+      </>
+    );
+  if (collections === null)
+    return (
+      <>
+        {header}
+        <LoadingState />
+      </>
+    );
 
   if (collections.length === 0) {
     return (
       <>
+        {header}
         <EmptyState
           emoji="package"
           character="tipper"
@@ -108,8 +132,9 @@ export function CollectionsPane() {
 
   return (
     <View style={styles.screen}>
+      {header}
       <View style={styles.searchArea}>
-        <SearchBar value={query} onChangeText={setQuery} placeholder="Search saved requests" />
+        <SearchBar value={query} onChangeText={setQuery} placeholder="Search all saved requests…" />
       </View>
       {searching ? (
         <SavedRequestSearchResults query={query} />
@@ -117,6 +142,7 @@ export function CollectionsPane() {
         <FlashList
           data={collections}
           keyExtractor={(collection) => String(collection.id)}
+          contentContainerStyle={styles.list}
           renderItem={({ item }) => (
             <Pressable
               onPress={() => openCollection(item)}
@@ -126,27 +152,18 @@ export function CollectionsPane() {
               accessibilityHint="Opens the collection. Long press to rename or delete."
               style={({ pressed }) => [styles.row, pressed && styles.pressed]}
             >
-              <Emoji name="package" size={36} />
               <View style={styles.main}>
                 <Text style={styles.name} numberOfLines={1}>
                   {item.name}
                 </Text>
                 <Text style={styles.muted}>
-                  {item.requestCount} {item.requestCount === 1 ? 'request' : 'requests'}
+                  {item.requestCount} {item.requestCount === 1 ? 'request' : 'requests'} • Hold to
+                  rename or delete
                 </Text>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+              <MaterialIcons name="chevron-right" size={24} color={colors.onSurfaceVariant} />
             </Pressable>
           )}
-          ListHeaderComponent={
-            <View style={styles.header}>
-              <Button
-                title="+ New collection"
-                variant="secondary"
-                onPress={() => setPrompt({ mode: 'create' })}
-              />
-            </View>
-          }
         />
       )}
       {dialog}
@@ -155,22 +172,20 @@ export function CollectionsPane() {
 }
 
 const useStyles = makeStyles((colors) => ({
-  screen: { flex: 1, backgroundColor: colors.background },
-  searchArea: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
-  header: { padding: spacing.lg },
-  // A chunky card per row (playful UI), with space around it.
+  screen: { flex: 1 },
+  searchArea: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm },
+  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
+  // Design: white card, title + "N requests • Hold to rename or delete", chevron.
   row: {
     ...cardStyle(colors),
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    marginHorizontal: spacing.lg,
-    marginBottom: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
+    marginBottom: 10,
+    padding: spacing.lg,
   },
-  pressed: { backgroundColor: colors.surface },
+  pressed: { opacity: 0.8 },
   main: { flex: 1, gap: 2 },
-  name: { color: colors.text, fontSize: fontSize.md, fontFamily: fonts.semibold },
-  muted: { color: colors.textMuted, fontSize: fontSize.sm },
+  name: { ...type.titleMd, color: colors.onSurface },
+  muted: { ...type.bodySm, color: colors.onSurfaceVariant },
 }));

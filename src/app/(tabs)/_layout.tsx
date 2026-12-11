@@ -23,7 +23,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: 'Request', headerShown: false }} />
       {/* Library draws its own big title, like the design. */}
       <Tabs.Screen name="library" options={{ title: 'Library', headerShown: false }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+      <Tabs.Screen name="settings" options={{ title: 'Settings', headerShown: false }} />
     </Tabs>
   );
 }
