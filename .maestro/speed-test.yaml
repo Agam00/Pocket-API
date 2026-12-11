@@ -1,6 +1,6 @@
 # Speed test: repeat a request 5 times (F26) and chart its past times from History (F30).
-# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
-appId: host.exp.exponent
+# Run:  npm run e2e -- -e DEV_SERVER=http://<your-PC-IP>:8081   (phone connected with adb)
+appId: com.agam00.pocketapi
 name: Speed test repeats a request and charts History
 ---
 - runFlow: subflows/open-app.yaml

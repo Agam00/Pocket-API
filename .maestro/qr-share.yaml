@@ -1,8 +1,8 @@
 # QR share (F23): the request shows as a QR code, and the scanner screen opens.
 # Scanning itself needs a real QR code in front of the camera, so it's tested by hand:
 # show a QR on one screen (or the PC), then Request → Scan QR code on the phone.
-# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
-appId: host.exp.exponent
+# Run:  npm run e2e -- -e DEV_SERVER=http://<your-PC-IP>:8081   (phone connected with adb)
+appId: com.agam00.pocketapi
 name: Share a request as a QR code
 ---
 - runFlow: subflows/open-app.yaml

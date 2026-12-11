@@ -1,9 +1,9 @@
 # "Copy as code": the dialog shows the request as cURL, Python and JS, and copies it.
-# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
-appId: host.exp.exponent
+# Run:  npm run e2e -- -e DEV_SERVER=http://<your-PC-IP>:8081   (phone connected with adb)
+appId: com.agam00.pocketapi
 name: Copy a request as code
 ---
-- runFlow: subflows/open-app.yaml # fresh app inside Expo Go
+- runFlow: subflows/open-app.yaml # fresh app
 
 # A POST request
 - tapOn: 'Request'

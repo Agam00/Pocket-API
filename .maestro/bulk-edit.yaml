@@ -1,7 +1,7 @@
 # Bulk edit headers as text; a "#" line is disabled. httpbin echoes the headers it received,
 # so we can check that only the enabled one was sent.
-# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
-appId: host.exp.exponent
+# Run:  npm run e2e -- -e DEV_SERVER=http://<your-PC-IP>:8081   (phone connected with adb)
+appId: com.agam00.pocketapi
 name: Bulk edit headers
 ---
 - runFlow: subflows/open-app.yaml

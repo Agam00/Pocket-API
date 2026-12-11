@@ -1,9 +1,9 @@
 # Sends a request, then finds it with the History search.
-# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
-appId: host.exp.exponent # Expo Go (our app runs inside it during development)
+# Run:  npm run e2e -- -e DEV_SERVER=http://<your-PC-IP>:8081   (phone connected with adb)
+appId: com.agam00.pocketapi # our own development build
 name: Send a request and find it in History
 ---
-- runFlow: subflows/open-app.yaml # fresh app inside Expo Go
+- runFlow: subflows/open-app.yaml # fresh app
 
 # Start from a clean request.
 - tapOn: 'Request'
