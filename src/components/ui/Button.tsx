@@ -14,7 +14,7 @@ type ButtonProps = {
   onPress: () => void;
   // primary: solid burnt orange · secondary: light pill with a border · danger: red tint
   // tonal: teal tint (the design's secondary container)
-  variant?: 'primary' | 'secondary' | 'danger' | 'tonal';
+  variant?: 'primary' | 'secondary' | 'danger' | 'tonal' | 'success';
   disabled?: boolean;
   accessibilityLabel?: string;
   icon?: IconName; // a Material icon before the title (the design's style)
@@ -43,6 +43,7 @@ export function Button({
         secondary: colors.onSurface,
         danger: colors.onErrorContainer,
         tonal: colors.onSecondaryContainer,
+        success: colors.onSecondary,
       }[variant];
 
   return (
@@ -85,6 +86,8 @@ const useStyles = makeStyles((colors) => ({
   },
   danger: { backgroundColor: colors.errorContainer },
   tonal: { backgroundColor: colors.secondaryContainer },
+  // Solid teal: "done" moments like "Copied ✓" (design).
+  success: { backgroundColor: colors.secondary },
   disabled: {
     backgroundColor: colors.surfaceContainerHigh,
     borderWidth: 1,

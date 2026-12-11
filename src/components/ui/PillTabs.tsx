@@ -1,9 +1,12 @@
-import { Pressable, ScrollView, Text } from 'react-native';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { radius, TOUCH, type } from '@/theme/tokens';
-import { makeStyles } from '@/theme/useTheme';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 
-type Option<T extends string> = { value: T; label: string };
+import type { IconName } from './Button';
+
+type Option<T extends string> = { value: T; label: string; icon?: IconName };
 
 // The design's editor tabs: a sideways-scrolling row of 48 px pills. The selected one is
 // INVERTED (dark pill, light text) so it stands out from the soft beige ones.
@@ -17,6 +20,7 @@ export function PillTabs<T extends string>({
   onChange: (value: T) => void;
 }) {
   const styles = useStyles();
+  const { colors } = useTheme();
   return (
     <ScrollView
       horizontal
@@ -36,7 +40,16 @@ export function PillTabs<T extends string>({
             accessibilityState={{ selected }}
             style={[styles.tab, selected && styles.selected]}
           >
-            <Text style={[styles.text, selected && styles.textSelected]}>{option.label}</Text>
+            <View style={styles.inner}>
+              {option.icon && (
+                <MaterialIcons
+                  name={option.icon}
+                  size={16}
+                  color={selected ? colors.surface : colors.onSurfaceVariant}
+                />
+              )}
+              <Text style={[styles.text, selected && styles.textSelected]}>{option.label}</Text>
+            </View>
           </Pressable>
         );
       })}
@@ -46,6 +59,7 @@ export function PillTabs<T extends string>({
 
 const useStyles = makeStyles((colors) => ({
   row: { gap: 6 },
+  inner: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   tab: {
     minHeight: TOUCH,
     paddingHorizontal: 14,

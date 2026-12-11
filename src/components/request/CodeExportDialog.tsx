@@ -1,9 +1,11 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as Clipboard from 'expo-clipboard';
 import { useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
-import { Chip } from '@/components/ui/Chip';
+import { PillTabs } from '@/components/ui/PillTabs';
+import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { Dialog } from '@/components/ui/Dialog';
 import { QrCode } from '@/components/ui/QrCode';
 import { CODE_LANGUAGES, generateCode, type CodeLanguage } from '@/features/codegen/generators';
@@ -11,13 +13,14 @@ import { findVariables } from '@/features/environments/variables';
 import { makeQrMatrix } from '@/features/qr/qr';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { getRequestSnapshot } from '@/store/requestStore';
-import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
-import { makeStyles } from '@/theme/useTheme';
+import { radius, spacing, type } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 
 // "Copy as code": pick a language, see the code, copy it.
 // Or "QR code" (F23): the same request as a curl command inside a QR code, for another phone.
 export function CodeExportDialog({ onClose }: { onClose: () => void }) {
   const styles = useStyles();
+  const { colors } = useTheme();
   // Snapshot once when the dialog opens: the code describes THIS request.
   const [request] = useState(getRequestSnapshot);
   const variables = useEnvironmentStore((state) => state.variables);
@@ -48,57 +51,46 @@ export function CodeExportDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog title={language === 'qr' ? 'Share as QR code' : 'Copy as code'} onClose={onClose}>
-      <View style={styles.row}>
-        {CODE_LANGUAGES.map((option) => (
-          <Chip
-            key={option.id}
-            label={option.label}
-            selected={language === option.id}
-            onPress={() => {
-              setLanguage(option.id);
-              setCopied(false);
-            }}
-          />
-        ))}
-        <Chip
-          label="QR code"
-          selected={language === 'qr'}
-          onPress={() => {
-            setLanguage('qr');
+      {/* Language pills (design): the open one inverted; QR is just another "language". */}
+      <PillTabs
+        options={[
+          ...CODE_LANGUAGES.map((option) => ({ value: option.id, label: option.label })),
+          { value: 'qr' as const, label: 'QR code', icon: 'qr-code-2' as const },
+        ]}
+        value={language}
+        onChange={(value) => {
+          setLanguage(value);
+          setCopied(false);
+        }}
+      />
+
+      {usesVariables && (
+        <SegmentedTabs
+          options={[
+            { value: 'keep', label: 'Keep {{variables}}' },
+            { value: 'fill', label: 'Fill in values' },
+          ]}
+          value={fillValues ? 'fill' : 'keep'}
+          onChange={(value) => {
+            setFillValues(value === 'fill');
             setCopied(false);
           }}
         />
-      </View>
-
-      {usesVariables && (
-        <View style={styles.row}>
-          <Chip
-            label="Keep {{variables}}"
-            selected={!fillValues}
-            onPress={() => {
-              setFillValues(false);
-              setCopied(false);
-            }}
-          />
-          <Chip
-            label="Fill in values"
-            selected={fillValues}
-            onPress={() => {
-              setFillValues(true);
-              setCopied(false);
-            }}
-          />
-        </View>
       )}
       {usesVariables && fillValues && (
-        <Text style={styles.warning}>⚠ Includes the real values, secrets too.</Text>
+        <View style={styles.warningRow}>
+          <MaterialIcons name="warning" size={16} color={colors.statusWarning} />
+          <Text style={styles.warning}>Filling values includes real secret values.</Text>
+        </View>
       )}
 
       {qr ? (
         <View style={styles.qrArea}>
           {qr.matrix ? (
             <>
-              <QrCode matrix={qr.matrix} size={240} accessibilityLabel="Request QR code" />
+              <View style={styles.qrCard}>
+                <QrCode matrix={qr.matrix} size={240} accessibilityLabel="Request QR code" />
+              </View>
               <Text style={styles.hint}>
                 On another phone: Pocket API → Request → Scan QR code. Any camera app shows it as a
                 curl command.
@@ -119,35 +111,34 @@ export function CodeExportDialog({ onClose }: { onClose: () => void }) {
         </ScrollView>
       )}
 
-      <View style={styles.actions}>
-        <Button title="Close" variant="secondary" onPress={onClose} />
-        {language !== 'qr' && (
-          <Button
-            title={copied ? 'Copied ✓' : 'Copy'}
-            onPress={handleCopy}
-            accessibilityLabel="Copy code"
-          />
-        )}
-      </View>
+      {language !== 'qr' && (
+        <Button
+          title={copied ? 'Copied ✓' : 'Copy'}
+          icon={copied ? 'check' : 'content-copy'}
+          variant={copied ? 'success' : 'primary'}
+          onPress={handleCopy}
+          accessibilityLabel="Copy code"
+          fullWidth
+        />
+      )}
     </Dialog>
   );
 }
 
 const useStyles = makeStyles((colors) => ({
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  warning: { color: colors.warning, fontSize: fontSize.sm },
-  hint: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'center' },
+  warningRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  warning: { ...type.bodySm, color: colors.statusWarning },
+  hint: { ...type.bodySm, color: colors.onSurfaceVariant, textAlign: 'center' },
   qrArea: { alignItems: 'center', gap: spacing.md },
+  // Always a white card behind the QR: scanners need dark dots on light, even in dark mode.
+  qrCard: { padding: spacing.sm, borderRadius: radius.md, backgroundColor: '#FFFFFF' },
   codeBox: {
     maxHeight: 280,
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
+    backgroundColor: colors.surfaceContainerLow,
+    borderRadius: radius.default,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
     padding: spacing.md,
   },
-  code: {
-    fontFamily: fonts.mono,
-    fontSize: fontSize.sm,
-    color: colors.text,
-  },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm },
+  code: { ...type.monoSm, color: colors.onSurface },
 }));
