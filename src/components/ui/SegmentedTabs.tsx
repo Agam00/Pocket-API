@@ -1,9 +1,12 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Pressable, Text, View } from 'react-native';
 
 import { radius, spacing, type } from '@/theme/tokens';
-import { makeStyles } from '@/theme/useTheme';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 
-type Option<T extends string> = { value: T; label: string };
+import type { IconName } from './Button';
+
+type Option<T extends string> = { value: T; label: string; icon?: IconName };
 
 type SegmentedTabsProps<T extends string> = {
   options: readonly Option<T>[];
@@ -18,6 +21,7 @@ export function SegmentedTabs<T extends string>({
   onChange,
 }: SegmentedTabsProps<T>) {
   const styles = useStyles();
+  const { colors } = useTheme();
   return (
     <View style={styles.container} accessibilityRole="tablist">
       {options.map((option) => {
@@ -31,6 +35,13 @@ export function SegmentedTabs<T extends string>({
             accessibilityState={{ selected }}
             style={[styles.segment, selected && styles.segmentSelected]}
           >
+            {option.icon && (
+              <MaterialIcons
+                name={option.icon}
+                size={18}
+                color={selected ? colors.onSurface : colors.onSurfaceVariant}
+              />
+            )}
             <Text
               style={[styles.text, selected && styles.textSelected]}
               numberOfLines={1}
@@ -62,8 +73,10 @@ const useStyles = makeStyles((colors) => ({
     flex: 1, // every segment gets an equal share of the width
     minHeight: 40,
     borderRadius: radius.full,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
     paddingHorizontal: 2,
   },
   segmentSelected: { backgroundColor: colors.surfaceContainerLowest },

@@ -1,7 +1,7 @@
 import { Pressable, Text, View } from 'react-native';
 
 import type { HistoryEntry } from '@/features/history/historyRepo';
-import { fonts, fontSize, spacing } from '@/theme/tokens';
+import { spacing, type } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
 import { cardStyle } from '@/theme/styles';
 import { MethodPill, StatusBadge } from '@/components/ui/Pills';
@@ -18,8 +18,8 @@ type HistoryItemProps = {
   onLongPress: (entry: HistoryEntry) => void;
 };
 
-// One card:  [GET]  https://api.com/users        [200]
-//                   246 ms · 2 min ago
+// One card (design 12):  [GET] [200 OK]            142 ms • 5m ago
+//                         https://api.pocket.dev/users/42
 export function HistoryItem({ entry, onPress, onLongPress }: HistoryItemProps) {
   const styles = useStyles();
   const { method, url } = entry.request;
@@ -33,41 +33,39 @@ export function HistoryItem({ entry, onPress, onLongPress }: HistoryItemProps) {
       accessibilityHint="Opens this request. Long press to delete."
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <MethodPill method={method} small />
-      <View style={styles.main}>
-        <Text style={styles.url} numberOfLines={1}>
-          {url}
-        </Text>
-        <Text style={styles.muted}>
-          {entry.durationMs !== null ? `${formatDuration(entry.durationMs)} · ` : ''}
+      <View style={styles.top}>
+        <View style={styles.pills}>
+          <MethodPill method={method} small />
+          <StatusBadge
+            status={entry.status}
+            label={
+              entry.status === null ? (ERROR_LABELS[entry.errorKind ?? ''] ?? 'Failed') : undefined
+            }
+            small
+          />
+        </View>
+        <Text style={styles.meta}>
+          {entry.durationMs !== null ? `${formatDuration(entry.durationMs)} • ` : ''}
           {formatTimeAgo(entry.createdAt)}
         </Text>
       </View>
-      <StatusBadge
-        status={entry.status}
-        label={
-          entry.status === null ? (ERROR_LABELS[entry.errorKind ?? ''] ?? 'Failed') : undefined
-        }
-        small
-      />
+      <Text style={styles.url} numberOfLines={1}>
+        {url}
+      </Text>
     </Pressable>
   );
 }
 
 const useStyles = makeStyles((colors) => ({
-  // A chunky card per row (playful UI), with space around it.
-  row: {
-    ...cardStyle(colors),
+  row: { ...cardStyle(colors), gap: 6, marginBottom: 10, padding: spacing.md },
+  pressed: { opacity: 0.8 },
+  top: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    marginHorizontal: spacing.lg,
-    marginBottom: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
+    justifyContent: 'space-between',
+    gap: spacing.sm,
   },
-  pressed: { backgroundColor: colors.surface },
-  main: { flex: 1, gap: 2 },
-  url: { color: colors.text, fontSize: fontSize.sm, fontFamily: fonts.mono },
-  muted: { color: colors.textMuted, fontSize: fontSize.sm },
+  pills: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 1 },
+  meta: { ...type.monoSm, color: colors.onSurfaceVariant },
+  url: { ...type.monoSm, color: colors.onSurface },
 }));

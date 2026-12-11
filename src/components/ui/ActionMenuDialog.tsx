@@ -1,19 +1,19 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ComponentProps } from 'react';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Pressable, Text, View } from 'react-native';
 
+import type { IconName } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
-import { fontSize, spacing } from '@/theme/tokens';
+import { radius, spacing, TOUCH, type } from '@/theme/tokens';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 
 export type MenuAction = {
   label: string;
-  icon: ComponentProps<typeof Ionicons>['name'];
+  icon: IconName;
   onPress: () => void;
   destructive?: boolean; // shown in red (e.g. Delete)
 };
 
-// A list of actions in a dialog, like a long-press menu.
+// A grid of action tiles in a sheet, like a long-press menu (design: 2 columns, Delete in red).
 // (Android's Alert can show at most 3 buttons, so a real menu needs its own component.)
 export function ActionMenuDialog({
   title,
@@ -28,9 +28,9 @@ export function ActionMenuDialog({
   const { colors } = useTheme();
   return (
     <Dialog title={title} onClose={onClose}>
-      <View>
+      <View style={styles.grid}>
         {actions.map((action) => {
-          const color = action.destructive ? colors.danger : colors.text;
+          const color = action.destructive ? colors.onErrorContainer : colors.onSurface;
           return (
             <Pressable
               key={action.label}
@@ -39,9 +39,13 @@ export function ActionMenuDialog({
                 action.onPress();
               }}
               accessibilityRole="menuitem"
-              style={({ pressed }) => [styles.item, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.item,
+                action.destructive && styles.destructive,
+                pressed && styles.pressed,
+              ]}
             >
-              <Ionicons name={action.icon} size={20} color={color} />
+              <MaterialIcons name={action.icon} size={20} color={color} />
               <Text style={[styles.label, { color }]}>{action.label}</Text>
             </Pressable>
           );
@@ -52,12 +56,21 @@ export function ActionMenuDialog({
 }
 
 const useStyles = makeStyles((colors) => ({
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   item: {
+    flexBasis: '48%',
+    flexGrow: 1,
+    minHeight: TOUCH,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.md,
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.default,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    backgroundColor: colors.surfaceContainerLowest,
   },
-  pressed: { opacity: 0.6 },
-  label: { fontSize: fontSize.md },
+  destructive: { backgroundColor: colors.errorContainer, borderColor: colors.errorContainer },
+  pressed: { opacity: 0.7 },
+  label: { ...type.labelLg },
 }));
