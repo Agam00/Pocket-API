@@ -21,7 +21,7 @@ import { fonts, fontSize, spacing } from '@/theme/tokens';
 import { Character } from '@/components/ui/Character';
 import { makeStyles } from '@/theme/useTheme';
 
-export default function HistoryScreen() {
+export function HistoryPane() {
   const styles = useStyles();
   const db = useSQLiteContext();
   const fetchHistory = useCallback(() => listHistory(db), [db]);

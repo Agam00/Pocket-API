@@ -1,32 +1,49 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import type { ComponentProps } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { EDGE, fontSize, fonts, radius, spacing } from '@/theme/tokens';
-import { makeStyles } from '@/theme/useTheme';
+import { radius, spacing, TOUCH, type } from '@/theme/tokens';
+import { makeStyles, useTheme } from '@/theme/useTheme';
 
 import { Emoji, type EmojiName } from './Emoji';
+
+export type IconName = ComponentProps<typeof MaterialIcons>['name'];
 
 type ButtonProps = {
   title: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary' | 'danger';
+  // primary: solid burnt orange · secondary: light pill with a border · danger: red tint
+  // tonal: teal tint (the design's secondary container)
+  variant?: 'primary' | 'secondary' | 'danger' | 'tonal';
   disabled?: boolean;
   accessibilityLabel?: string;
-  emoji?: EmojiName; // a 3D emoji before the title
+  icon?: IconName; // a Material icon before the title (the design's style)
+  emoji?: EmojiName; // or a 3D emoji
+  fullWidth?: boolean;
 };
 
-// A "chunky" button (playful UI): a solid, darker EDGE under the button makes it look like a
-// key you can press. While the finger is down, the button moves DOWN by the edge's height and
-// the edge disappears, so it looks pushed in. The total height never changes (the top margin
-// replaces the edge), so nothing around it jumps.
+// A flat pill button (Material 3 style, from the Stitch design): 48 px tall, fully rounded.
+// Pressed = slightly darker (opacity), disabled = greyed out with a border.
 export function Button({
   title,
   onPress,
   variant = 'primary',
   disabled = false,
   accessibilityLabel,
+  icon,
   emoji,
+  fullWidth = false,
 }: ButtonProps) {
   const styles = useStyles();
+  const { colors } = useTheme();
+  const fg = disabled
+    ? colors.onSurfaceVariant
+    : {
+        primary: colors.onPrimary,
+        secondary: colors.onSurface,
+        danger: colors.onErrorContainer,
+        tonal: colors.onSecondaryContainer,
+      }[variant];
 
   return (
     <Pressable
@@ -35,19 +52,17 @@ export function Button({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={{ disabled }}
-      // `pressed` is true while the finger is down, so the button can look pushed.
       style={({ pressed }) => [
         styles.base,
-        styles[variant],
-        pressed && !disabled ? styles.pressed : styles.raised,
-        disabled && styles.disabled,
+        disabled ? styles.disabled : styles[variant],
+        fullWidth && styles.fullWidth,
+        pressed && !disabled && styles.pressed,
       ]}
     >
       <View style={styles.inner}>
-        {emoji && <Emoji name={emoji} size={22} />}
-        <Text style={[styles.text, variant === 'secondary' ? styles.textSecondary : styles.textOn]}>
-          {title}
-        </Text>
+        {emoji && <Emoji name={emoji} size={20} />}
+        {icon && <MaterialIcons name={icon} size={20} color={fg} />}
+        <Text style={[styles.text, { color: fg }]}>{title}</Text>
       </View>
     </Pressable>
   );
@@ -55,25 +70,27 @@ export function Button({
 
 const useStyles = makeStyles((colors) => ({
   base: {
-    minHeight: 48, // a comfortable touch target
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.md,
+    minHeight: TOUCH,
+    paddingHorizontal: spacing.lg + 4,
+    borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primary: { backgroundColor: colors.primary, borderColor: colors.primaryEdge },
-  danger: { backgroundColor: colors.danger, borderColor: colors.dangerEdge },
+  fullWidth: { alignSelf: 'stretch' },
+  primary: { backgroundColor: colors.primary },
   secondary: {
-    backgroundColor: colors.card,
-    borderWidth: 2,
-    borderColor: colors.borderStrong,
+    backgroundColor: colors.surfaceContainerHigh,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
   },
-  raised: { borderBottomWidth: EDGE },
-  pressed: { borderBottomWidth: 0, marginTop: EDGE },
-  disabled: { opacity: 0.5 },
-  inner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  text: { fontSize: fontSize.md, fontFamily: fonts.bold, letterSpacing: 0.3 },
-  textOn: { color: colors.textOnPrimary },
-  textSecondary: { color: colors.primary },
+  danger: { backgroundColor: colors.errorContainer },
+  tonal: { backgroundColor: colors.secondaryContainer },
+  disabled: {
+    backgroundColor: colors.surfaceContainerHigh,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+  },
+  pressed: { opacity: 0.85 },
+  inner: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  text: { ...type.labelLg },
 }));

@@ -19,10 +19,10 @@ describe('statusLabel', () => {
 
 describe('statusColor', () => {
   it('one color per class of status', () => {
-    expect(statusColor(204)).toBe(fills.mint);
-    expect(statusColor(302)).toBe(fills.indigo);
-    expect(statusColor(429)).toBe(fills.orange);
-    expect(statusColor(500)).toBe(fills.coral);
-    expect(statusColor(101)).toBe(fills.grey);
+    expect(statusColor(204)).toBe(fills.green);
+    expect(statusColor(302)).toBe(fills.sky);
+    expect(statusColor(429)).toBe(fills.amber);
+    expect(statusColor(500)).toBe(fills.red);
+    expect(statusColor(101)).toBe(fills.slate);
   });
 });

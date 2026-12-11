@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { TextInput, type TextInputProps } from 'react-native';
 
-import { fontSize, radius, spacing } from '@/theme/tokens';
+import { radius, spacing, type } from '@/theme/tokens';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 
 // Accepts every normal TextInput prop (value, onChangeText, placeholder, ...),
@@ -32,16 +32,17 @@ export function Input({ style, onFocus, onBlur, ...rest }: TextInputProps) {
 }
 
 const useStyles = makeStyles((colors) => ({
-  // White field on the cream background, with a soft 2px border (playful UI).
+  // White field with a thin warm border (the design's text inputs).
   input: {
-    borderWidth: 2,
-    borderColor: colors.border,
-    borderRadius: radius.md - 4,
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    borderRadius: radius.default,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    fontSize: fontSize.md,
-    color: colors.text,
-    backgroundColor: colors.card,
+    ...type.bodyMd,
+    color: colors.onSurface,
+    backgroundColor: colors.surfaceContainerLowest,
   },
-  focused: { borderColor: colors.primary },
+  focused: { borderColor: colors.primary, borderWidth: 1.5 },
 }));

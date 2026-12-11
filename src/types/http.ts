@@ -8,13 +8,13 @@ export type HttpMethod = (typeof HTTP_METHODS)[number];
 
 // Bright, solid pills with white text (playful UI): one color per method, the same everywhere.
 export const METHOD_COLORS: Record<HttpMethod, string> = {
-  GET: fills.mint,
-  POST: fills.indigo,
-  PUT: fills.orange,
-  PATCH: fills.purple,
-  DELETE: fills.coral,
-  HEAD: fills.grey,
-  OPTIONS: fills.grey,
+  GET: fills.green,
+  POST: fills.amber,
+  PUT: fills.sky,
+  PATCH: fills.violet,
+  DELETE: fills.red,
+  HEAD: fills.indigo,
+  OPTIONS: fills.slate,
 };
 
 // One row of a params / headers / form editor.

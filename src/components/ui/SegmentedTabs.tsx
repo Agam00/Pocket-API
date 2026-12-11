@@ -1,6 +1,6 @@
 import { Pressable, Text, View } from 'react-native';
 
-import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
+import { radius, spacing, type } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
 
 type Option<T extends string> = { value: T; label: string };
@@ -46,27 +46,27 @@ export function SegmentedTabs<T extends string>({
   );
 }
 
+// The design's segmented switcher: a beige pill track with a thin border; the selected option
+// is a white pill inside it.
 const useStyles = makeStyles((colors) => ({
   container: {
     flexDirection: 'row',
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
+    backgroundColor: colors.surfaceContainer,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
     padding: spacing.xs,
     gap: spacing.xs,
   },
   segment: {
     flex: 1, // every segment gets an equal share of the width
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md - spacing.xs,
+    minHeight: 40,
+    borderRadius: radius.full,
     alignItems: 'center',
+    justifyContent: 'center',
     paddingHorizontal: 2,
   },
-  // Selected = a small chunky indigo pill (darker bottom edge), like the buttons.
-  segmentSelected: {
-    backgroundColor: colors.primary,
-    borderBottomWidth: 3,
-    borderColor: colors.primaryEdge,
-  },
-  text: { fontSize: fontSize.sm, fontFamily: fonts.bold, color: colors.textMuted },
-  textSelected: { color: colors.textOnPrimary },
+  segmentSelected: { backgroundColor: colors.surfaceContainerLowest },
+  text: { ...type.labelLg, color: colors.onSurfaceVariant },
+  textSelected: { color: colors.onSurface },
 }));
