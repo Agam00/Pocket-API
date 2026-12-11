@@ -1,28 +1,30 @@
-# Shared start for every flow: a fresh Pocket API inside Expo Go.
+# Shared start for every flow: a fresh Pocket API (our own development build).
 # (Kept in a subfolder so `maestro test .maestro` doesn't run it as a test on its own.)
-appId: host.exp.exponent
+appId: com.agam00.pocketapi
 ---
-# Restart Expo Go so nothing is left over from a previous run (an open keyboard hides
+# Restart the app so nothing is left over from a previous run (an open keyboard hides
 # the tab bar, a half-typed search...). launchApp also brings it to the front.
 - launchApp:
     stopApp: true
-- openLink: ${EXPO_URL}
+# Tell the dev build which dev server to load: its own deep link (scheme "pocketapi").
+# DEV_SERVER = http://<your-PC-IP>:8081, passed with -e when running the tests.
+- openLink: pocketapi://expo-development-client/?url=${DEV_SERVER}
 
-# Sometimes (e.g. on Xiaomi) Expo Go stays on its Home screen and ignores the link.
-# Then tap our dev server in its list, exactly like a person would.
+# If the dev build shows its launcher instead, tap our dev server in the list,
+# exactly like a person would.
 - runFlow:
     when:
       visible: 'Development servers'
     commands:
-      - tapOn: ${EXPO_URL}
+      - tapOn: '.*8081.*'
 
-# Wait until our app OR Expo Go's "developer menu" intro sheet shows up.
+# Wait until our app, the welcome cards, or the dev build's "developer menu" sheet shows up.
 - extendedWaitUntil:
     visible: 'Request|Continue|Skip'
     timeout: 45000
 
-# Expo Go sometimes covers the app with a one-time "This is the developer menu" sheet.
-# Dismiss it like a user would. (Only exists in Expo Go, never in the real app.)
+# The dev build sometimes covers the app with a one-time "This is the developer menu" sheet.
+# Dismiss it like a user would. (Only exists in development builds, never in the real app.)
 - runFlow:
     when:
       visible: 'This is the developer menu.*'
@@ -48,3 +50,16 @@ appId: host.exp.exponent
       - waitForAnimationToEnd
 
 - assertVisible: 'Request'
+
+# The dev build opens its developer menu a moment AFTER the app has loaded, so the check
+# above can be too early. Let the screen settle, then close the menu if it appeared.
+# (Without this, the menu covers the screen and the next tap can't find its button.)
+- waitForAnimationToEnd:
+    timeout: 4000
+- runFlow:
+    when:
+      visible: 'Go home'
+    commands:
+      - pressKey: back
+      - waitForAnimationToEnd
+- assertNotVisible: 'Go home'

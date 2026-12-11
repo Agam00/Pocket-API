@@ -1,7 +1,7 @@
 # Switches to Dark, screenshots every main screen, then Light, then back to System.
 # Colors can't be asserted by Maestro: the screenshots are for a human (or Claude) to review.
-# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
-appId: host.exp.exponent
+# Run:  npm run e2e -- -e DEV_SERVER=http://<your-PC-IP>:8081   (phone connected with adb)
+appId: com.agam00.pocketapi
 name: Dark mode on every main screen
 # Always leave the app on "System", even if a step fails.
 onFlowComplete:

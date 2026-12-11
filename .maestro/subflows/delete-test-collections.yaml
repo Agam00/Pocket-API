@@ -3,7 +3,7 @@
 # GUARD: this only does anything if Pocket API is on screen, recognised by text only our app
 # shows. If the phone is showing another app (e.g. the user picked it up), it does NOTHING:
 # a test must never tap inside someone else's app.
-appId: host.exp.exponent
+appId: com.agam00.pocketapi
 ---
 - runFlow:
     when:

@@ -1,6 +1,6 @@
 # XML responses are indented; binary responses show the file type and a hex dump.
-# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
-appId: host.exp.exponent
+# Run:  npm run e2e -- -e DEV_SERVER=http://<your-PC-IP>:8081   (phone connected with adb)
+appId: com.agam00.pocketapi
 name: Pretty XML and hex view
 ---
 - runFlow: subflows/open-app.yaml

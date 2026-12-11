@@ -1,9 +1,9 @@
 # Adds checks to a request, sends it, and verifies the ✅/❌ results.
-# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
-appId: host.exp.exponent
+# Run:  npm run e2e -- -e DEV_SERVER=http://<your-PC-IP>:8081   (phone connected with adb)
+appId: com.agam00.pocketapi
 name: Checks pass and fail with a reason
 ---
-- runFlow: subflows/open-app.yaml # fresh app inside Expo Go
+- runFlow: subflows/open-app.yaml # fresh app
 
 # Clean request
 - tapOn: 'Request'
@@ -25,12 +25,16 @@ name: Checks pass and fail with a reason
 - assertVisible: 'Checks \(2\)'
 
 # Both pass.
+# Scroll until the environment pill ABOVE Send shows: then Send is fully on screen.
+# (Scrolling only until Send peeks out under the header makes the tap land on the header.)
 - scrollUntilVisible:
-    element: 'Send GET request'
+    element: 'Environment: .*'
     direction: UP
 - tapOn: 'Send GET request'
-- extendedWaitUntil:
-    visible: '2 of 2 checks passed'
+# The response appears further down the (taller) screen: scroll until the result shows.
+# This also waits for the request to finish.
+- scrollUntilVisible:
+    element: '2 of 2 checks passed'
     timeout: 20000
 - takeScreenshot: checks-01-all-passed
 
@@ -42,12 +46,16 @@ name: Checks pass and fail with a reason
 - eraseText: 10
 - inputText: '404'
 - hideKeyboard
+# Scroll until the environment pill ABOVE Send shows: then Send is fully on screen.
+# (Scrolling only until Send peeks out under the header makes the tap land on the header.)
 - scrollUntilVisible:
-    element: 'Send GET request'
+    element: 'Environment: .*'
     direction: UP
 - tapOn: 'Send GET request'
-- extendedWaitUntil:
-    visible: '1 of 2 checks passed'
+# The response appears further down the (taller) screen: scroll until the result shows.
+# This also waits for the request to finish.
+- scrollUntilVisible:
+    element: '1 of 2 checks passed'
     timeout: 20000
 
 # The Checks tab opens by itself and explains the failure.

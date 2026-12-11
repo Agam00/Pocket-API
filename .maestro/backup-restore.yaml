@@ -3,7 +3,7 @@
 # in the phone's Download folder:
 #   adb push pocket-api-e2e-backup.json /sdcard/Download/
 # It contains the collection "E2E Imported" (1 request) and the environment "E2E Env".
-appId: host.exp.exponent
+appId: com.agam00.pocketapi
 name: Backup and import
 # Always remove what the import added, even if a step fails (guarded to our app).
 onFlowComplete:

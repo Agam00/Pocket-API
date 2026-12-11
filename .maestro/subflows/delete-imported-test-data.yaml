@@ -1,6 +1,6 @@
 # Removes what backup-restore.yaml imported: the "E2E Imported" collection and "E2E Env".
 # GUARD: only acts when Pocket API is on screen (never taps inside another app).
-appId: host.exp.exponent
+appId: com.agam00.pocketapi
 ---
 # Close a system screen (share sheet / file picker) if one is still open.
 - runFlow:

@@ -1,12 +1,12 @@
 # Open a saved request, edit it, and Update it in place (no duplicate is created).
-# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
-appId: host.exp.exponent
+# Run:  npm run e2e -- -e DEV_SERVER=http://<your-PC-IP>:8081   (phone connected with adb)
+appId: com.agam00.pocketapi
 name: Update a saved request in place
 # Clean-up runs even if a step fails.
 onFlowComplete:
   - runFlow: subflows/delete-test-collections.yaml
 ---
-- runFlow: subflows/open-app.yaml # fresh app inside Expo Go
+- runFlow: subflows/open-app.yaml # fresh app
 - evalScript: ${output.run = String(Math.floor(Math.random() * 1000000))}
 
 # ---------- Setup: save a request into a new collection ----------

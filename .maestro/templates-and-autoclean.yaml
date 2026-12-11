@@ -1,6 +1,6 @@
 # F25: start from a template and send it (its checks pass). F33: the "Keep history" setting.
-# Run:  npm run e2e -- -e EXPO_URL=exp://<your-PC-IP>:8081   (phone connected with adb)
-appId: host.exp.exponent
+# Run:  npm run e2e -- -e DEV_SERVER=http://<your-PC-IP>:8081   (phone connected with adb)
+appId: com.agam00.pocketapi
 name: Templates and history auto-clean
 # Always leave "Keep history" on Forever (the default), even if a step fails. Guarded: only
 # when our Settings screen is showing.
@@ -22,6 +22,16 @@ onFlowComplete:
     commands:
       - tapOn: 'NEW REQUEST'
 - assertVisible: 'Start from a template'
+# The template chips scroll sideways and POST JSON is off the right edge: swipe the ROW
+# (starting on a chip, so it's the chips that scroll, not the page) until it shows.
+- repeat:
+    while:
+      notVisible: 'POST JSON'
+    times: 4
+    commands:
+      - swipe:
+          from: 'Query params'
+          direction: LEFT
 - tapOn: 'POST JSON'
 - assertNotVisible: 'Start from a template' # the URL is filled, so the picker hides
 - tapOn: 'Send POST request'

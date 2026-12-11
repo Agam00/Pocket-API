@@ -79,6 +79,7 @@
   - [10.3 Playful UI, part 2: Request screen and friends](#103-playful-ui-part-2-request-screen-and-friends)
   - [10.4 Onboarding: welcome cards on first launch](#104-onboarding-welcome-cards-on-first-launch)
   - [10.5 A cast of characters (like Duolingo)](#105-a-cast-of-characters-like-duolingo)
+  - [10.6 E2E tests on our own app (the dev build)](#106-e2e-tests-on-our-own-app-the-dev-build)
 
 ---
 
@@ -5705,6 +5706,49 @@ The bubble's little tail is a **zero-size View with thick borders**, where only 
 The whole character + bubble is **one** accessible element whose label is what the character **says**. A character with no words is pure decoration and screen readers skip it. Two tests check exactly that.
 
 Checked on the phone (dark mode): coder on the empty Request screen, hero on a passed check, scientist on Speed test, tipper on empty Collections. Tests: **370** (+2).
+
+---
+
+## 10.6 E2E tests on our own app (the dev build)
+
+**What changed**
+
+All 15 Maestro flows now test **our own app** (`appId: com.agam00.pocketapi`) instead of Expo Go, and all 15 pass on the phone.
+
+```bash
+npm run e2e -- -e DEV_SERVER=http://<your-PC-IP>:8081
+```
+
+The shared start (`subflows/open-app.yaml`) opens the dev build with its **deep link** `pocketapi://expo-development-client/?url=${DEV_SERVER}`, which tells it which dev server to load, then skips onboarding and closes the developer menu.
+
+### Lesson 1 — One root cause behind many failures
+
+The first run: 9 failures, most saying _"New request" not found_. Looking at the screenshot showed the real cause: the dev build's **developer menu** slides up a moment **after** the app loads, covering everything. The old check ran too early. Fix: wait for animations to end, close the menu if it's there, and **assert it's gone** before continuing. Many red tests can have **one** cause, so read the screenshot before fixing tests one by one.
+
+### Lesson 2 — The dev tools get in the way
+
+The dev build has a floating **Tools** button that moves around and can sit on top of a button the test wants to tap. We turned it off in the dev menu (Tools button → off). The real store build has none of this.
+
+### Lesson 3 — A redesign breaks tests that depend on layout
+
+The chunky UI made things **taller and wider**:
+
+- Settings: "About" moved below the fold → `scrollUntilVisible` before asserting.
+- Checks: scrolling "until Send is visible" stopped when Send only **peeked out** under the header, so the tap missed → scroll until the element **above** it (the environment pill) shows, so Send is fully on screen.
+- Checks: the response now appears **lower** than the screen → scroll until the result shows (which also waits for the request).
+- Templates: chips with emoji are wider, so "POST JSON" went off the right edge of a **horizontal** row → swipe **starting on a chip** (`swipe: from: 'Query params'`) so the row scrolls, not the page.
+
+Tests that find things **by text and scroll to them** survive redesigns much better than tests that assume positions.
+
+### Lesson 4 — A fresh install has no data
+
+The dev build has its **own** database (a new app), so "open the first environment" failed: there was none. A test must **create what it needs** (`runFlow when: visible: 'No environments yet'` → create "E2E Secrets").
+
+### Lesson 5 — The test environment matters (and privacy)
+
+- The phone **went to sleep** mid-run, and 4 flows failed on the lock screen. Screen timeout must be longer than the run, or the screen kept on while charging.
+- Notifications can cover buttons, and test screenshots can capture **private messages**. Use Do Not Disturb during runs, and delete any capture that shows personal content.
+- Wireless debugging's port changes after a reconnect: find it with `adb mdns services`.
 
 ---
 
