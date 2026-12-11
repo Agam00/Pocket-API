@@ -17,7 +17,7 @@ import {
   type Collection,
 } from '@/features/collections/collectionsRepo';
 import { getRequestSnapshot, useRequestStore } from '@/store/requestStore';
-import { fonts, fontSize, spacing } from '@/theme/tokens';
+import { spacing, type } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
 
 const NEW = 'new' as const;
@@ -123,20 +123,11 @@ export function SaveRequestDialog({ onClose, onSaved }: SaveRequestDialogProps) 
   return (
     <Dialog title="Save request" onClose={onClose}>
       {source && (
-        <>
-          <Text style={styles.muted}>
-            Opened from &quot;{source.name}&quot; in {source.collectionName}.
-          </Text>
-          <Button
-            title={`Update "${source.name}"`}
-            onPress={handleUpdate}
-            disabled={saving}
-            accessibilityLabel="Update saved request"
-          />
-          <Text style={[styles.label, styles.orNew]}>Or save as a new request</Text>
-        </>
+        <Text style={styles.muted}>
+          Opened from &apos;{source.name}&apos; in {source.collectionName}.
+        </Text>
       )}
-      <Text style={styles.label}>Name</Text>
+      <Text style={styles.label}>Request name</Text>
       <Input
         value={name}
         onChangeText={(text) => {
@@ -179,25 +170,47 @@ export function SaveRequestDialog({ onClose, onSaved }: SaveRequestDialogProps) 
 
       {error && <Text style={styles.error}>{error}</Text>}
 
-      <View style={styles.actions}>
-        <Button title="Cancel" variant="secondary" onPress={onClose} />
+      {/* Design: "Save as new" | "Update 'X'" side by side; a new request just has Save. */}
+      {source ? (
+        <View style={styles.actions}>
+          <View style={styles.half}>
+            <Button
+              title="Save as new"
+              variant="secondary"
+              onPress={handleSave}
+              disabled={saving || collections === null}
+              fullWidth
+            />
+          </View>
+          <View style={styles.half}>
+            <Button
+              title={`Update '${source.name}'`}
+              onPress={handleUpdate}
+              disabled={saving}
+              accessibilityLabel="Update saved request"
+              fullWidth
+            />
+          </View>
+        </View>
+      ) : (
         <Button
-          title={source ? 'Save as new' : 'Save'}
-          variant={source ? 'secondary' : 'primary'}
+          title="Save"
+          icon="bookmark-add"
           onPress={handleSave}
           disabled={saving || collections === null}
+          fullWidth
         />
-      </View>
+      )}
     </Dialog>
   );
 }
 
 const useStyles = makeStyles((colors) => ({
-  label: { color: colors.text, fontSize: fontSize.sm, fontFamily: fonts.semibold },
-  muted: { color: colors.textMuted, fontSize: fontSize.sm },
+  label: { ...type.labelLg, color: colors.onSurface },
+  muted: { ...type.bodySm, color: colors.onSurfaceVariant },
   chipsBox: { maxHeight: 140 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  error: { color: colors.danger, fontSize: fontSize.sm },
-  orNew: { marginTop: spacing.sm },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm },
+  error: { ...type.bodySm, color: colors.error },
+  actions: { flexDirection: 'row', gap: spacing.sm },
+  half: { flex: 1 },
 }));

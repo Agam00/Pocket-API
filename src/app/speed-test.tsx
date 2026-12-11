@@ -1,11 +1,13 @@
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { BarChart } from '@/components/performance/BarChart';
 import { Button } from '@/components/ui/Button';
-import { Chip } from '@/components/ui/Chip';
+import { IconButton } from '@/components/ui/IconButton';
+import { StatusBadge } from '@/components/ui/Pills';
 import { listTimings } from '@/features/history/historyRepo';
 import { sendRequest } from '@/features/http/sendRequest';
 import { statusColor } from '@/features/http/statusColor';
@@ -21,7 +23,7 @@ import { useFocusData } from '@/hooks/useFocusData';
 import { getRequestSnapshot } from '@/store/requestStore';
 import { useEnvironmentStore } from '@/store/environmentStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
+import { radius, spacing, TOUCH, type } from '@/theme/tokens';
 import { cardStyle } from '@/theme/styles';
 import { makeStyles, useTheme } from '@/theme/useTheme';
 import { Character } from '@/components/ui/Character';
@@ -37,7 +39,9 @@ const INPUT_ERRORS = new Set(['invalid-url', 'invalid-json', 'unknown-variable']
 export default function SpeedTestScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const db = useSQLiteContext();
+  const [section, setSection] = useState<'run' | 'history'>('run');
 
   // A snapshot taken ONCE when the screen opens: every run sends exactly the same request,
   // even if the editor changes later. (useState's initializer runs only on the first render.)
@@ -124,134 +128,222 @@ export default function SpeedTestScreen() {
     (timings ?? []).flatMap((t) => (t.durationMs === null ? [] : [t.durationMs])),
   );
 
+  const statusLine =
+    summary.statusCounts.map((sc) => `${sc.status}×${sc.count}`).join(', ') || 'no response';
+
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Stack.Screen options={{ title: 'Speed test' }} />
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
+      <Stack.Screen options={{ headerShown: false }} />
 
-      <Character who="scientist" says="Let's measure how fast this API really is!" />
-
-      <Text style={styles.request} numberOfLines={2}>
-        <Text style={styles.method}>{request.method} </Text>
-        {request.url || '(no URL)'}
-      </Text>
-
-      {/* ----- Repeat ----- */}
-      <View style={styles.card}>
-        <Text style={styles.title}>Repeat</Text>
-        <Text style={styles.label}>Times</Text>
-        <View style={styles.row}>
-          {COUNTS.map((n) => (
-            <Chip
-              key={n}
-              label={String(n)}
-              selected={count === n}
-              onPress={() => !running && setCount(n)}
-            />
-          ))}
-        </View>
-        <Text style={styles.label}>At once</Text>
-        <View style={styles.row}>
-          {CONCURRENCY.map((n) => (
-            <Chip
-              key={n}
-              label={n === 1 ? '1 (one by one)' : String(n)}
-              selected={concurrency === n}
-              onPress={() => !running && setConcurrency(n)}
-            />
-          ))}
-        </View>
-        <Text style={styles.hint}>
-          Runs are not saved to History. One by one gives the most accurate times.
-        </Text>
-
-        {running ? (
-          <Button
-            title={`Stop (${results.length} / ${count})`}
-            onPress={stop}
-            variant="secondary"
+      {/* Header (design): ← Speed Test, and a small Run now | History switcher. */}
+      <View style={styles.header}>
+        <View style={styles.headerLeft}>
+          <IconButton
+            icon="arrow-back"
+            onPress={() => router.back()}
+            accessibilityLabel="Back"
+            plain
           />
-        ) : (
-          <Button
-            title={`Send ${count} times`}
-            emoji="bolt"
-            onPress={start}
-            disabled={request.url.trim() === ''}
-          />
-        )}
-
-        {problem && <Text style={styles.error}>{problem}</Text>}
-
-        {results.length > 0 && (
-          <>
-            <StatsGrid stats={summary.times} />
-            <Text style={styles.counts}>
-              <Text style={{ color: colors.success }}>{summary.succeeded} OK</Text>
-              {summary.failed > 0 && (
-                <Text style={{ color: colors.warning }}> · {summary.failed} other status</Text>
-              )}
-              {summary.errors > 0 && (
-                <Text style={{ color: colors.danger }}> · {summary.errors} no response</Text>
-              )}
-              {summary.statusCounts.length > 0 &&
-                `   (${summary.statusCounts.map((s) => `${s.status}×${s.count}`).join(', ')})`}
-            </Text>
-            <BarChart
-              bars={results.map((r) => ({
-                value: r.durationMs,
-                color: r.status === null ? colors.danger : statusColor(r.status),
-              }))}
-              average={summary.times?.avg}
-              accessibilityLabel={`Chart of ${results.length} runs`}
-            />
-          </>
-        )}
-      </View>
-
-      {/* ----- History ----- */}
-      <View style={styles.card}>
-        <Text style={styles.title}>From History</Text>
-        {timings === null ? null : timings.length === 0 ? (
-          <Text style={styles.hint}>
-            No past sends of this exact request yet. Send it from the Request screen and it will
-            show up here.
+          <Text style={styles.headerTitle} accessibilityRole="header">
+            Speed Test
           </Text>
-        ) : (
-          <>
-            <Text style={styles.hint}>
-              The last {timings.length} {timings.length === 1 ? 'send' : 'sends'}, oldest on the
-              left.
-            </Text>
-            <StatsGrid stats={historyStats} />
-            <BarChart
-              bars={timings.map((t) => ({
-                value: t.durationMs,
-                color: t.status === null ? colors.danger : statusColor(t.status),
-              }))}
-              average={historyStats?.avg}
-              accessibilityLabel={`Chart of the last ${timings.length} sends from History`}
-            />
-          </>
-        )}
+        </View>
+        <View style={styles.switcher} accessibilityRole="tablist">
+          {(['run', 'history'] as const).map((value) => {
+            const selected = section === value;
+            const label = value === 'run' ? 'Run now' : `History (${timings?.length ?? 0})`;
+            return (
+              <Pressable
+                key={value}
+                onPress={() => setSection(value)}
+                accessibilityRole="tab"
+                accessibilityLabel={label}
+                accessibilityState={{ selected }}
+                style={[styles.switch, selected && styles.switchOn]}
+              >
+                <Text style={[styles.switchText, selected && styles.switchTextOn]}>{label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
-    </ScrollView>
+
+      <ScrollView contentContainerStyle={styles.content}>
+        <Character
+          who="scientist"
+          title="Let's measure how fast this API really is!"
+          says={`${request.method} ${request.url || '(no URL)'}`}
+        />
+
+        {section === 'run' ? (
+          <>
+            {/* Controls card: Times · At once · note. */}
+            <View style={styles.card}>
+              <View style={styles.controlRow}>
+                <Text style={styles.label}>Times</Text>
+                <View style={styles.pills}>
+                  {COUNTS.map((n) => (
+                    <RoundPill
+                      key={n}
+                      label={String(n)}
+                      selected={count === n}
+                      onPress={() => !running && setCount(n)}
+                    />
+                  ))}
+                </View>
+              </View>
+              <View style={styles.controlRow}>
+                <Text style={styles.label}>At once</Text>
+                <View style={styles.pills}>
+                  {CONCURRENCY.map((n) => (
+                    <RoundPill
+                      key={n}
+                      label={n === 1 ? '1 (seq)' : String(n)}
+                      selected={concurrency === n}
+                      tone="secondary"
+                      onPress={() => !running && setConcurrency(n)}
+                    />
+                  ))}
+                </View>
+              </View>
+              <Text style={styles.hint}>Runs are not saved to History.</Text>
+            </View>
+
+            {problem && <Text style={styles.error}>{problem}</Text>}
+
+            {results.length > 0 && (
+              <>
+                <StatsGrid stats={summary.times} />
+                <View style={styles.card}>
+                  <View style={styles.countsRow}>
+                    <StatusBadge
+                      status={summary.errors > 0 && summary.succeeded === 0 ? null : 200}
+                      label={`${summary.succeeded} OK (${statusLine})`}
+                    />
+                    <Text style={styles.hint}>
+                      {summary.failed} other • {summary.errors} failed
+                    </Text>
+                  </View>
+                  <BarChart
+                    bars={results.map((r) => ({
+                      value: r.durationMs,
+                      color: r.status === null ? colors.error : statusColor(r.status),
+                    }))}
+                    average={summary.times?.avg}
+                    accessibilityLabel={`Chart of ${results.length} runs`}
+                  />
+                </View>
+              </>
+            )}
+          </>
+        ) : (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>From History</Text>
+            {timings === null ? null : timings.length === 0 ? (
+              <Text style={styles.hint}>
+                No past sends of this exact request yet. Send it from the Request screen and it will
+                show up here.
+              </Text>
+            ) : (
+              <>
+                <Text style={styles.hint}>
+                  The last {timings.length} {timings.length === 1 ? 'send' : 'sends'}, oldest on the
+                  left.
+                </Text>
+                <StatsGrid stats={historyStats} />
+                <BarChart
+                  bars={timings.map((t) => ({
+                    value: t.durationMs,
+                    color: t.status === null ? colors.error : statusColor(t.status),
+                  }))}
+                  average={historyStats?.avg}
+                  accessibilityLabel={`Chart of the last ${timings.length} sends from History`}
+                />
+              </>
+            )}
+          </View>
+        )}
+      </ScrollView>
+
+      {/* Bottom thumb CTA (design). */}
+      {section === 'run' && (
+        <View style={[styles.dock, { paddingBottom: spacing.md + insets.bottom }]}>
+          {running ? (
+            <Button
+              title={`Stop (${results.length} / ${count})`}
+              icon="stop"
+              variant="danger"
+              onPress={stop}
+              fullWidth
+            />
+          ) : (
+            <Button
+              title={`Send ${count} times`}
+              icon="speed"
+              onPress={start}
+              disabled={request.url.trim() === ''}
+              fullWidth
+            />
+          )}
+        </View>
+      )}
+    </View>
   );
 }
 
+// A 48 px round pill with a mono label (design's Times / At once options).
+function RoundPill({
+  label,
+  selected,
+  onPress,
+  tone = 'primary',
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  tone?: 'primary' | 'secondary';
+}) {
+  const styles = useStyles();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      style={[
+        styles.round,
+        selected && (tone === 'primary' ? styles.roundPrimary : styles.roundSecondary),
+      ]}
+    >
+      <Text
+        style={[
+          styles.roundText,
+          selected && (tone === 'primary' ? styles.onPrimary : styles.onSecondary),
+        ]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+// Min · Avg · p95 · Max tiles (design): label on top, value in mono; Min green, Max orange.
 function StatsGrid({ stats }: { stats: TimeStats | null }) {
   const styles = useStyles();
+  const { colors } = useTheme();
   if (!stats) return null;
-  const items: [string, number][] = [
-    ['Min', stats.min],
-    ['Avg', stats.avg],
-    ['p95', stats.p95],
-    ['Max', stats.max],
+  const items: [string, number, string][] = [
+    ['Min', stats.min, colors.statusSuccess],
+    ['Avg', stats.avg, colors.onSurface],
+    ['p95', stats.p95, colors.onSurface],
+    ['Max', stats.max, colors.primary],
   ];
   return (
     <View style={styles.stats}>
-      {items.map(([label, value]) => (
+      {items.map(([label, value, color]) => (
         <View key={label} style={styles.stat}>
-          <Text style={styles.statValue}>{formatDuration(value)}</Text>
           <Text style={styles.statLabel}>{label}</Text>
+          <Text style={[styles.statValue, { color }]}>{formatDuration(value)}</Text>
         </View>
       ))}
     </View>
@@ -259,25 +351,84 @@ function StatsGrid({ stats }: { stats: TimeStats | null }) {
 }
 
 const useStyles = makeStyles((colors) => ({
-  content: { padding: spacing.lg, gap: spacing.lg, backgroundColor: colors.background },
-  request: { color: colors.text, fontSize: fontSize.md },
-  method: { fontFamily: fonts.bold },
-  card: { ...cardStyle(colors), gap: spacing.sm, padding: spacing.lg },
-  title: { color: colors.text, fontSize: fontSize.lg, fontFamily: fonts.bold },
-  label: { color: colors.textMuted, fontSize: fontSize.sm, marginTop: spacing.xs },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  hint: { color: colors.textMuted, fontSize: fontSize.sm },
-  error: { color: colors.danger, fontSize: fontSize.sm },
-  counts: { color: colors.textMuted, fontSize: fontSize.sm },
-  stats: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
-  // Small stat tiles (Min · Avg · p95 · Max), like the Stitch design.
-  stat: {
+  screen: { flex: 1, backgroundColor: colors.background },
+  header: {
+    flexDirection: 'row',
     alignItems: 'center',
-    flex: 1,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.sm + 4,
-    backgroundColor: colors.surface,
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.outlineVariant,
   },
-  statValue: { color: colors.text, fontSize: fontSize.md, fontFamily: fonts.bold },
-  statLabel: { color: colors.textMuted, fontSize: fontSize.sm },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    marginLeft: -spacing.sm,
+  },
+  headerTitle: { ...type.headlineMd, color: colors.onSurface },
+  switcher: {
+    flexDirection: 'row',
+    gap: 4,
+    padding: 4,
+    borderRadius: radius.full,
+    backgroundColor: colors.surfaceContainer,
+  },
+  switch: {
+    minHeight: 40,
+    paddingHorizontal: 10,
+    borderRadius: radius.full,
+    justifyContent: 'center',
+  },
+  switchOn: { backgroundColor: colors.surfaceContainerLowest },
+  switchText: { ...type.labelSm, color: colors.onSurfaceVariant },
+  switchTextOn: { color: colors.onSurface },
+  content: { padding: spacing.lg, gap: spacing.md },
+  card: { ...cardStyle(colors), gap: 10, padding: spacing.md },
+  cardTitle: { ...type.titleMd, color: colors.onSurface },
+  controlRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  label: { ...type.labelLg, color: colors.onSurface },
+  pills: { flexDirection: 'row', gap: 6 },
+  round: {
+    minWidth: TOUCH,
+    minHeight: TOUCH,
+    paddingHorizontal: 10,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceContainer,
+  },
+  roundPrimary: { backgroundColor: colors.primary },
+  roundSecondary: { backgroundColor: colors.secondary },
+  roundText: { ...type.monoSm, color: colors.onSurfaceVariant },
+  onPrimary: { color: colors.onPrimary },
+  onSecondary: { color: colors.onSecondary },
+  hint: { ...type.bodySm, color: colors.onSurfaceVariant },
+  error: { ...type.bodySm, color: colors.error },
+  countsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 4,
+  },
+  stats: { flexDirection: 'row', gap: spacing.sm },
+  stat: { ...cardStyle(colors), flex: 1, alignItems: 'center', padding: 10, gap: 2 },
+  statLabel: { ...type.labelSm, color: colors.onSurfaceVariant },
+  statValue: { ...type.monoMd, fontSize: 15 },
+  dock: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderTopWidth: 1,
+    borderTopColor: colors.outlineVariant,
+  },
 }));

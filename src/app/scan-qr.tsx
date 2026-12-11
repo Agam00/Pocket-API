@@ -1,14 +1,14 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { router, Stack } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, Linking, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui/Button';
-import { Emoji } from '@/components/ui/Emoji';
-import { LoadingState } from '@/components/ui/ScreenStates';
 import { readScannedText } from '@/features/qr/qr';
 import { useRequestStore } from '@/store/requestStore';
-import { fonts, fontSize, radius, spacing } from '@/theme/tokens';
+import { darkColors, lightColors, radius, spacing, TOUCH, type } from '@/theme/tokens';
 import { makeStyles } from '@/theme/useTheme';
 
 // Scan a QR code made by Pocket API (or any QR with a curl command / http link) and load it
@@ -17,6 +17,8 @@ export default function ScanQrScreen() {
   const styles = useStyles();
   const [permission, requestPermission] = useCameraPermissions();
   const [problem, setProblem] = useState<string | null>(null);
+  const [torch, setTorch] = useState(false); // the flash, for dark rooms
+  const insets = useSafeAreaInsets();
   // The camera reports the same code many times per second. A ref (not state) blocks the
   // repeats AT ONCE: state would only update on the next render, letting a few through.
   const handled = useRef(false);
@@ -36,96 +38,167 @@ export default function ScanQrScreen() {
       Alert.alert('Imported, with notes', result.warnings.join('\n\n'));
   }
 
-  const header = <Stack.Screen options={{ title: 'Scan QR code' }} />;
+  const header = <Stack.Screen options={{ headerShown: false }} />;
+  const granted = permission?.granted === true;
 
-  // 1. Still asking Android whether we may use the camera.
-  if (!permission) {
-    return (
-      <>
-        {header}
-        <LoadingState />
-      </>
-    );
-  }
-
-  // 2. No permission (yet). Explain WHY before the system popup, and handle "Don't ask again".
-  if (!permission.granted) {
-    return (
-      <View style={styles.center}>
-        {header}
-        <View style={styles.emoji}>
-          <Emoji name="camera" size={96} />
-        </View>
-        <Text style={styles.title}>Camera needed</Text>
-        <Text style={styles.text}>
-          Pocket API uses the camera only to read QR codes. Nothing is recorded or uploaded.
-        </Text>
-        {permission.canAskAgain ? (
-          <Button title="Allow camera" onPress={requestPermission} />
-        ) : (
-          // Android won't show the popup again: only the Settings app can turn it on now.
-          <Button title="Open settings" onPress={() => Linking.openSettings()} />
-        )}
-      </View>
-    );
-  }
-
-  // 3. Scanning.
+  // One dark layout for every state (design): camera (or a dark backdrop) behind, a header,
+  // the scan frame in the middle, and a light card at the bottom for permission / errors.
   return (
     <View style={styles.screen}>
       {header}
-      <CameraView
-        style={styles.camera}
-        facing="back"
-        barcodeScannerSettings={{ barcodeTypes: ['qr'] }} // only QR: faster, fewer false reads
-        onBarcodeScanned={problem ? undefined : handleScan}
-      />
-      <View style={styles.panel}>
-        {problem ? (
-          <>
-            <Text style={styles.problem} accessibilityRole="alert">
-              {problem}
-            </Text>
-            <Button
-              title="Scan again"
-              onPress={() => {
-                handled.current = false;
-                setProblem(null);
-              }}
+      {granted && (
+        <CameraView
+          style={StyleSheet.absoluteFill}
+          facing="back"
+          enableTorch={torch}
+          barcodeScannerSettings={{ barcodeTypes: ['qr'] }} // only QR: faster, fewer false reads
+          onBarcodeScanned={problem ? undefined : handleScan}
+        />
+      )}
+
+      <View
+        style={[
+          styles.overlay,
+          { paddingTop: insets.top + spacing.md, paddingBottom: insets.bottom + spacing.lg },
+        ]}
+      >
+        <View style={styles.header}>
+          <Pressable
+            onPress={() => router.back()}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            style={styles.roundButton}
+          >
+            <MaterialIcons name="arrow-back" size={24} color={dark.onSurface} />
+          </Pressable>
+          <Text style={styles.title} accessibilityRole="header">
+            Scan QR code
+          </Text>
+          <Pressable
+            onPress={() => setTorch((on) => !on)}
+            disabled={!granted}
+            accessibilityRole="button"
+            accessibilityLabel={torch ? 'Turn flash off' : 'Turn flash on'}
+            style={[styles.roundButton, !granted && styles.disabled]}
+          >
+            <MaterialIcons
+              name={torch ? 'flash-off' : 'flash-on'}
+              size={24}
+              color={dark.onSurface}
             />
-          </>
-        ) : (
-          <Text style={styles.text}>Point the camera at a Pocket API QR code.</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.middle}>
+          {/* The scan frame: a rounded square with an orange border (camera shows through). */}
+          <View style={[styles.frame, !granted && styles.frameIdle]}>
+            {!granted && <MaterialIcons name="qr-code-scanner" size={48} color={dark.outline} />}
+          </View>
+          <Text style={styles.hint}>Point the camera at a Pocket API QR code</Text>
+        </View>
+
+        {(!granted || problem) && (
+          <View style={styles.card}>
+            {!permission ? (
+              <ActivityIndicator color={light.primary} />
+            ) : !granted ? (
+              // Explain WHY before the system popup, and handle "Don't ask again".
+              <View style={styles.cardRow}>
+                <View style={styles.flex}>
+                  <Text style={styles.cardTitle}>Camera needed</Text>
+                  <Text style={styles.cardText}>
+                    Used only to read QR codes. Nothing is recorded or uploaded.
+                  </Text>
+                </View>
+                {permission.canAskAgain ? (
+                  <Button title="Allow camera" onPress={requestPermission} />
+                ) : (
+                  // Android won't show the popup again: only the Settings app can turn it on.
+                  <Button title="Open settings" onPress={() => Linking.openSettings()} />
+                )}
+              </View>
+            ) : null}
+            {problem && (
+              <View style={styles.problemRow} accessibilityRole="alert">
+                <Text style={styles.problemText}>{problem}</Text>
+                <Pressable
+                  onPress={() => {
+                    handled.current = false;
+                    setProblem(null);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Scan again"
+                  style={styles.again}
+                >
+                  <Text style={styles.againText}>Scan again</Text>
+                </Pressable>
+              </View>
+            )}
+          </View>
         )}
       </View>
     </View>
   );
 }
 
-const useStyles = makeStyles((colors) => ({
-  screen: { flex: 1, backgroundColor: colors.background },
-  camera: { flex: 1 },
-  panel: { padding: spacing.lg, gap: spacing.md, backgroundColor: colors.background },
-  center: {
-    flex: 1,
+// This screen is always dark (a camera view reads better on black), with a light card.
+const dark = darkColors;
+const light = lightColors;
+
+const useStyles = makeStyles(() => ({
+  screen: { flex: 1, backgroundColor: dark.surfaceContainerLowest },
+  overlay: { flex: 1, justifyContent: 'space-between', paddingHorizontal: spacing.lg },
+  flex: { flex: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  roundButton: {
+    width: TOUCH,
+    height: TOUCH,
+    borderRadius: radius.full,
+    alignItems: 'center',
     justifyContent: 'center',
-    padding: spacing.xl,
+    backgroundColor: dark.surfaceContainerHigh,
+  },
+  disabled: { opacity: 0.4 },
+  title: { ...type.headlineMd, color: dark.onSurface },
+  middle: { alignItems: 'center', gap: 20 },
+  frame: {
+    width: 240,
+    height: 240,
+    borderRadius: radius.xl,
+    borderWidth: 2,
+    borderColor: dark.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  frameIdle: { backgroundColor: dark.surfaceContainer },
+  hint: { ...type.bodyMd, color: dark.onSurface, textAlign: 'center' },
+  card: {
+    borderRadius: radius.lg,
+    backgroundColor: light.surfaceContainerLowest,
+    padding: spacing.lg,
     gap: spacing.md,
-    backgroundColor: colors.background,
   },
-  emoji: { alignItems: 'center' },
-  title: {
-    color: colors.text,
-    fontSize: fontSize.xl,
-    fontFamily: fonts.black,
-    textAlign: 'center',
+  cardRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  cardTitle: { ...type.titleMd, color: light.onSurface },
+  cardText: { ...type.bodySm, color: light.onSurfaceVariant },
+  problemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.xs,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.default,
+    backgroundColor: light.errorContainer,
   },
-  text: { color: colors.textMuted, fontSize: fontSize.md, textAlign: 'center' },
-  problem: {
-    color: colors.danger,
-    fontSize: fontSize.md,
-    backgroundColor: colors.dangerSurface,
-    padding: spacing.md,
-    borderRadius: radius.md,
+  problemText: { flex: 1, ...type.bodySm, color: light.onErrorContainer },
+  again: {
+    minHeight: TOUCH,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.full,
+    justifyContent: 'center',
+    backgroundColor: light.surfaceContainerLowest,
   },
+  againText: { ...type.labelSm, color: light.error },
 }));

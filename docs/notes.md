@@ -84,6 +84,7 @@
 - [Phase 11 — The redesign (pixel-perfect from Google Stitch)](#phase-11--the-redesign-pixel-perfect-from-google-stitch)
   - [11.1 Foundation: design system + 3-tab navigation](#111-foundation-design-system--3-tab-navigation)
   - [11.2 Request screen + the clay cast](#112-request-screen--the-clay-cast)
+  - [11.3 Sheets, Speed test and Scan QR](#113-sheets-speed-test-and-scan-qr)
 
 ---
 
@@ -5852,6 +5853,34 @@ The characters were AI images inside the private Stitch project, so a plain down
 ### Idea 5 — Screenshots capture whatever is on screen
 
 During testing a text message with a **one-time code** appeared over the app and ended up in a screenshot. It was deleted immediately. Test on a phone with **Do Not Disturb** on, and treat test screenshots as possibly sensitive.
+
+---
+
+## 11.3 Sheets, Speed test and Scan QR
+
+**What changed (design screens 7, 8, 9)**
+
+- **Every sheet** (`Dialog`): white card with a rounded top, handle bar, a **headline title + ✕** row. The ✕ replaced the old "Close"/"Cancel" buttons: there is always a visible way out.
+- **Copy as code**: language pills (inverted when open, QR is a pill with an icon), a "Keep {{variables}} | Fill in values" switcher with a ⚠ line, the code box, and a full-width **Copy** that turns **teal "Copied ✓"**. The QR sits on a white card even in dark mode (scanners need dark-on-light).
+- **Save request**: "Request name", the collection choice, and **"Save as new" | "Update 'X'"** side by side (or one big **Save** for a new request).
+- **Speed test**: own header (← Speed Test + a small **Run now | History (n)** switcher), the scientist's bubble with the request line, a controls card (Times pills orange, At once pills teal, mono labels), 4 stat tiles (Min green, Max orange), a chart card with "10 OK (200×10)" and "0 other • 0 failed", and a bottom dock **"Send 10 times"** (Stop while running).
+- **Scan QR**: always dark: round ← and ⚡ flash buttons, a 240 px rounded scan frame with an orange border, the hint, and a light card at the bottom for "Camera needed → Allow camera" and "Not a valid QR → Scan again". New: the **flash** (`enableTorch`).
+
+### Idea 1 — Some screens ignore the theme on purpose
+
+The scan screen uses `darkColors` directly (and `lightColors` for its bottom card), whatever the app theme is. A camera viewfinder reads better on black; a card with an action reads better on white. "Follow the theme" is the default, not a law.
+
+### Idea 2 — Split a busy screen with a switcher
+
+Speed test had "Repeat" and "From History" stacked. A small **Run now | History** switcher in the header shows one at a time: less scrolling, and each part gets the full screen.
+
+### Idea 3 — Color meanings stay consistent
+
+Min (the good number) is **green**, Max (the worst) is **primary orange**; the selected count is primary, the selected concurrency is **teal** (a different kind of choice). Done states ("Copied ✓") are teal too. Same meaning → same color, everywhere.
+
+### Idea 4 — Don't screenshot the camera
+
+Testing the scan screen on a real phone would capture whatever the camera sees (your room, people). We checked it with the typechecker and lint, and its permission state in the E2E flow, instead of taking camera screenshots.
 
 ---
 

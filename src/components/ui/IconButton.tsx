@@ -12,10 +12,12 @@ export function IconButton({
   icon,
   onPress,
   accessibilityLabel,
+  plain = false,
 }: {
   icon: IconName;
   onPress: () => void;
   accessibilityLabel: string;
+  plain?: boolean; // no beige circle (e.g. a back arrow in a header)
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -24,9 +26,9 @@ export function IconButton({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.button, plain && styles.plain, pressed && styles.pressed]}
     >
-      <MaterialIcons name={icon} size={20} color={colors.onSurface} />
+      <MaterialIcons name={icon} size={plain ? 24 : 20} color={colors.onSurface} />
     </Pressable>
   );
 }
@@ -40,5 +42,6 @@ const useStyles = makeStyles((colors) => ({
     justifyContent: 'center',
     backgroundColor: colors.surfaceContainer,
   },
+  plain: { backgroundColor: 'transparent' },
   pressed: { opacity: 0.7 },
 }));
