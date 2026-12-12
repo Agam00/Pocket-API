@@ -86,6 +86,7 @@
   - [11.2 Request screen + the clay cast](#112-request-screen--the-clay-cast)
   - [11.3 Sheets, Speed test and Scan QR](#113-sheets-speed-test-and-scan-qr)
   - [11.4 Library, Settings, Environments and Onboarding](#114-library-settings-environments-and-onboarding)
+  - [11.5 Updating the E2E tests after the redesign](#115-updating-the-e2e-tests-after-the-redesign)
 
 ---
 
@@ -5912,6 +5913,22 @@ Environments used to have a radio button **and** a tappable row. Now the whole c
 ### Idea 4 — Privacy while testing on a real phone
 
 Notifications and calls can pop up over the app at any moment, so a screenshot can capture them. We delete those screenshots straight away and never repeat what they showed. Turning on **Do Not Disturb** before a test session avoids the problem.
+
+---
+
+## 11.5 Updating the E2E tests after the redesign
+
+All 15 Maestro flows run on the phone again. The redesign moved and renamed things, so the flows needed updating:
+
+- **Shared steps (subflows)**: `pick-method` (tap the method pill, then pick from the sheet) and `open-library` (Library → Collections or History). When a UI path changes again, only one file needs fixing.
+- **New places**: Collections and History are inside Library, and the speed test's History is behind its **History (1)** switch.
+- **New controls**: "Protect secrets" is a checkbox now, so the flow taps it only when it's in the wrong state (`checked: true/false`).
+
+### Idea — Match by id when text is ambiguous
+
+The checkbox row has an accessibility label, "Protect secrets from screenshots", and **its inner text has the same words**. Maestro found two matches. The inner text always reports "not checked", so "tap it if it's not checked" tapped the text, and that turned protection **off**. The fix was a `testID="protect-secrets"`, which becomes an Android resource-id, and matching with `id:` instead of `text:`. `maestro hierarchy` shows exactly what Android reports for each element (class, text, checked…), so it's the first tool to reach for when a selector misbehaves.
+
+**Result:** 15/15 passing.
 
 ---
 
