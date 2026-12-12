@@ -99,6 +99,7 @@ export default function SettingsScreen() {
           onPress={() => setProtectSecrets(!protectSecrets)}
           accessibilityRole="switch"
           accessibilityLabel="Protect secrets from screenshots"
+          testID="protect-secrets" // E2E: the row's inner text matches the label too
           accessibilityState={{ checked: protectSecrets }}
           style={styles.toggleRow}
         >
