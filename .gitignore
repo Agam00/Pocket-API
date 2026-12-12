@@ -47,3 +47,6 @@ docs/career-plan.md
 
 # Maestro E2E test output (screenshots, logs)
 .maestro/output/
+
+# Personal manual test checklist (kept local)
+docs/android-test-checklist.md
