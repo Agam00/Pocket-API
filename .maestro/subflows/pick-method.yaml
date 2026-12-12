@@ -1,0 +1,6 @@
+# Change the request method: tap the method pill on the URL card, then pick one in the sheet.
+# Use:  - runFlow: { file: subflows/pick-method.yaml, env: { METHOD: POST } }
+appId: com.agam00.pocketapi
+---
+- tapOn: 'Method .*\. Change method'
+- tapOn: '${METHOD}'

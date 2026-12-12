@@ -39,7 +39,7 @@ name: Pretty XML and hex view
 - hideKeyboard
 - tapOn: 'Send GET request'
 - scrollUntilVisible:
-    element: 'Looks like a PNG image.'
+    element: 'Looks like a PNG.*'
     timeout: 20000
 - assertVisible: 'Hex dump'
 - takeScreenshot: hex-view

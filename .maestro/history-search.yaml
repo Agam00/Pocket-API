@@ -25,8 +25,11 @@ name: Send a request and find it in History
 - takeScreenshot: 01-response
 
 # Find it in History.
-- tapOn: 'History'
-- tapOn: 'Search URL, method, status'
+- runFlow:
+    file: subflows/open-library.yaml
+    env:
+      SECTION: History
+- tapOn: 'Search URL, method, status…'
 - inputText: 'jsonplaceholder posts'
 - assertVisible: 'https://jsonplaceholder.typicode.com/posts/1'
 - takeScreenshot: 02-history-search
@@ -34,8 +37,8 @@ name: Send a request and find it in History
 # A search with no match shows the empty message.
 - eraseText: 40
 - inputText: 'nothing-matches-this'
-- assertVisible: 'No requests match.*'
+- assertVisible: 'No matches.*'
 
 # Clear the search with the X button.
 - tapOn: 'Clear search'
-- assertNotVisible: 'No requests match.*'
+- assertNotVisible: 'No matches.*'

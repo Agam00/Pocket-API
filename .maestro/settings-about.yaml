@@ -12,10 +12,9 @@ name: Settings shows About and version
 - extendedWaitUntil:
     visible: 'Request timeout'
     timeout: 10000
-# Settings are taller cards now: About is at the bottom, scroll to it.
+# About is at the bottom of the last card: scroll to it.
 - scrollUntilVisible:
     element: 'Source code on GitHub'
-- assertVisible: 'About'
-- assertVisible: 'Pocket API 1\.0\.0.*' # version read from app.json
+- assertVisible: 'Pocket API v1\.0\.0.*' # version read from app.json
 - assertVisible: 'Source code on GitHub'
 - takeScreenshot: settings-about

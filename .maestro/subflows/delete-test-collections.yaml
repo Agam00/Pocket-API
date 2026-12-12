@@ -7,7 +7,7 @@ appId: com.agam00.pocketapi
 ---
 - runFlow:
     when:
-      visible: '.*(Search saved requests|URL, or paste a curl command|Search URL, method, status|Appearance|More options for ).*'
+      visible: '.*(Search all saved requests…|Request URL|Search URL, method, status…|Appearance|More options for ).*'
     commands:
       # Inside a collection? Go back to the Collections list first.
       - runFlow:
@@ -15,6 +15,9 @@ appId: com.agam00.pocketapi
             visible: 'More options for .*'
           commands:
             - back
+      - tapOn:
+          text: 'Library'
+          optional: true
       - tapOn:
           text: 'Collections'
           optional: true

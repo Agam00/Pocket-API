@@ -1,0 +1,8 @@
+# Open Library → one section ("Collections" or "History"), passed as SECTION.
+# Use:  - runFlow: { file: subflows/open-library.yaml, env: { SECTION: History } }
+appId: com.agam00.pocketapi
+---
+- tapOn:
+    text: 'Library'
+    retryTapIfNoChange: true
+- tapOn: '${SECTION}'

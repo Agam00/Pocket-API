@@ -50,7 +50,8 @@ onFlowComplete:
 - tapOn: 'OK'
 
 # The imported collection is there.
-- tapOn:
-    text: 'Collections'
-    retryTapIfNoChange: true
+- runFlow:
+    file: subflows/open-library.yaml
+    env:
+      SECTION: Collections
 - assertVisible: 'E2E Imported.*'

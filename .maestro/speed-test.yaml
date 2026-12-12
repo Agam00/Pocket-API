@@ -25,12 +25,15 @@ name: Speed test repeats a request and charts History
     timeout: 20000
 
 - tapOn: 'Speed test'
+# The History section: exactly 1 past send of this URL.
+- tapOn: 'History \(1\)'
 - extendedWaitUntil:
     visible: 'From History'
     timeout: 10000
 - assertVisible: 'The last 1 send, oldest on the left.'
 
 # Repeat 5 times, 3 at once.
+- tapOn: 'Run now'
 - tapOn: '5'
 - tapOn: '3'
 - tapOn: 'Send 5 times'
@@ -45,6 +48,8 @@ name: Speed test repeats a request and charts History
 # Repeat runs are NOT saved to History: still 1 entry after leaving and coming back.
 - back
 - tapOn: 'Speed test'
+# The History section: exactly 1 past send of this URL.
+- tapOn: 'History \(1\)'
 - extendedWaitUntil:
     visible: 'From History'
     timeout: 10000
