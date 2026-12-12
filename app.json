@@ -7,6 +7,19 @@
     "icon": "./assets/images/icon.png",
     "scheme": "pocketapi",
     "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.agam00.pocketapi",
+      "supportsTablet": false,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        },
+        "NSLocalNetworkUsageDescription": "Pocket API sends requests to servers on your local network when you enter their address, for example a development server on your computer."
+      }
+    },
     "android": {
       "package": "com.agam00.pocketapi",
       "versionCode": 1,
@@ -16,9 +29,7 @@
         "backgroundColor": "#208AEF"
       },
       "predictiveBackGestureEnabled": false,
-      "permissions": [
-        "android.permission.CAMERA"
-      ]
+      "permissions": ["android.permission.CAMERA"]
     },
     "web": {
       "output": "server",
@@ -44,10 +55,19 @@
         "expo-camera",
         {
           "cameraPermission": "Pocket API uses the camera only to scan QR codes that contain requests.",
-          "recordAudioAndroid": false
+          "recordAudioAndroid": false,
+          "microphonePermission": false
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
