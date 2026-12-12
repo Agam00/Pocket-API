@@ -26,22 +26,21 @@ onFlowComplete:
     text: 'Request'
     retryTapIfNoChange: true
 - extendedWaitUntil:
-    visible: 'Response'
+    visible: 'Request URL'
     timeout: 10000
 - tapOn: 'Checks' # a busy screen: tabs, chips, inputs
 - takeScreenshot: dark-02-request
-- tapOn:
-    text: 'Collections'
-    retryTapIfNoChange: true
+- runFlow:
+    file: subflows/open-library.yaml
+    env:
+      SECTION: Collections
 - extendedWaitUntil:
     visible: '.*New collection.*'
     timeout: 10000
 - takeScreenshot: dark-03-collections
-- tapOn:
-    text: 'History'
-    retryTapIfNoChange: true
+- tapOn: 'History' # the Library switcher
 - extendedWaitUntil:
-    visible: 'Search URL, method, status'
+    visible: 'Search URL, method, status…'
     timeout: 10000
 - takeScreenshot: dark-04-history
 

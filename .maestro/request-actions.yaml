@@ -50,7 +50,10 @@ onFlowComplete:
 - tapOn: 'OK'
 
 # ---------- Rename ----------
-- tapOn: 'Collections'
+- runFlow:
+    file: subflows/open-library.yaml
+    env:
+      SECTION: Collections
 - tapOn: 'Source ${output.run}.*'
 - tapOn: 'More options for User ${output.run}'
 - tapOn: 'Rename'

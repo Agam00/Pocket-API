@@ -10,13 +10,16 @@ appId: com.agam00.pocketapi
       - back
 - runFlow:
     when:
-      visible: '.*(Search saved requests|URL, or paste a curl command|Search URL, method, status|Appearance|Import backup\?|Imported).*'
+      visible: '.*(Search all saved requests…|Request URL|Search URL, method, status…|Appearance|Import backup\?|Imported).*'
     commands:
       # Dismiss our own alerts if a step failed while one was open.
       - tapOn:
           text: 'CANCEL|OK'
           optional: true
       # Collection(s): delete every "E2E Imported…" (twice, in case of "(imported)" copies).
+      - tapOn:
+          text: 'Library'
+          optional: true
       - tapOn:
           text: 'Collections'
           optional: true

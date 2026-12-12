@@ -16,7 +16,10 @@ name: Copy a request as code
 - tapOn: 'Request URL'
 - inputText: 'https://jsonplaceholder.typicode.com/posts'
 - hideKeyboard
-- tapOn: 'POST'
+- runFlow:
+    file: subflows/pick-method.yaml
+    env:
+      METHOD: POST
 
 # Open the dialog: cURL is the default language.
 - tapOn: 'Copy request as code'

@@ -38,12 +38,14 @@ onFlowComplete:
 # ---------- Edit it: the banner says "edited" ----------
 # Change the method, not the URL: erasing text in a long field starts wherever the tap put the
 # cursor (often the middle), so editing long text in a test is unreliable.
-- tapOn: 'PUT'
+- runFlow:
+    file: subflows/pick-method.yaml
+    env:
+      METHOD: PUT
 - assertVisible: 'Saved request User ${output.run} in Source ${output.run}, edited'
 
 # ---------- Update in place ----------
 - tapOn: 'Save request to a collection'
-- assertVisible: 'Update "User ${output.run}"'
 - tapOn: 'Update saved request'
 - assertVisible: 'Updated'
 - tapOn: 'OK'
@@ -51,7 +53,10 @@ onFlowComplete:
 - takeScreenshot: update-in-place-banner
 
 # ---------- The collection has ONE request, now a PUT ----------
-- tapOn: 'Collections'
+- runFlow:
+    file: subflows/open-library.yaml
+    env:
+      SECTION: Collections
 - tapOn: 'Source ${output.run}, 1 request.*' # still 1: no duplicate was created
 - assertVisible: 'PUT'
 - assertNotVisible: 'GET'

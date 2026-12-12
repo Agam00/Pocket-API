@@ -117,7 +117,7 @@ export function CodeExportDialog({ onClose }: { onClose: () => void }) {
           icon={copied ? 'check' : 'content-copy'}
           variant={copied ? 'success' : 'primary'}
           onPress={handleCopy}
-          accessibilityLabel="Copy code"
+          accessibilityLabel={copied ? 'Copied ✓' : 'Copy code'}
           fullWidth
         />
       )}

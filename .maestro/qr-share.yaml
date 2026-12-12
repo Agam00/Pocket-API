@@ -18,7 +18,7 @@ name: Share a request as a QR code
 # An empty request offers "Scan QR code" next to the templates.
 - tapOn: 'Scan QR code'
 - extendedWaitUntil:
-    visible: 'Camera needed|Point the camera at a Pocket API QR code.'
+    visible: '.*Camera needed.*|Point the camera at a Pocket API QR code'
     timeout: 10000
 - takeScreenshot: qr-01-scanner
 - back
