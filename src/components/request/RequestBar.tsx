@@ -79,11 +79,16 @@ export function RequestBar({ loading, onSend }: RequestBarProps) {
     }
   }
 
+  // A whole curl command arriving at once (a paste) is imported straight away. When someone
+  // TYPES "curl -X ...", every key would otherwise try to import a half-finished command, so
+  // typed text is just kept, and an "Import cURL" button appears for when they're done.
   function handleUrlChange(text: string) {
     setImported(false);
-    if (isCurlCommand(text)) importCurl(text);
+    const pasted = text.length - url.length > 1;
+    if (pasted && isCurlCommand(text)) importCurl(text);
     else setUrl(text);
   }
+  const typedCurl = isCurlCommand(url);
 
   async function handleKey(key: string) {
     if (key !== PASTE) {
@@ -127,26 +132,40 @@ export function RequestBar({ loading, onSend }: RequestBarProps) {
             keyboardType="url"
             returnKeyType="send"
             onSubmitEditing={() => {
-              if (!loading && url.trim() !== '') onSend();
+              if (typedCurl) importCurl(url);
+              else if (!loading && url.trim() !== '') onSend();
             }}
             accessibilityLabel="Request URL"
           />
         </View>
 
-        {suggestions.map((suggestion) => (
+        {typedCurl && (
           <Pressable
-            key={suggestion}
-            onPress={() => setUrl(suggestion)}
+            onPress={() => importCurl(url)}
             accessibilityRole="button"
-            accessibilityLabel={`Use ${suggestion}`}
+            accessibilityLabel="Import cURL"
             style={({ pressed }) => [styles.suggestion, pressed && styles.pressed]}
           >
-            <Text style={styles.suggestionText} numberOfLines={1}>
-              Use {suggestion}
-            </Text>
-            <MaterialIcons name="north-west" size={18} color={colors.secondary} />
+            <Text style={styles.suggestionText}>Import cURL</Text>
+            <MaterialIcons name="input" size={18} color={colors.secondary} />
           </Pressable>
-        ))}
+        )}
+
+        {!typedCurl &&
+          suggestions.map((suggestion) => (
+            <Pressable
+              key={suggestion}
+              onPress={() => setUrl(suggestion)}
+              accessibilityRole="button"
+              accessibilityLabel={`Use ${suggestion}`}
+              style={({ pressed }) => [styles.suggestion, pressed && styles.pressed]}
+            >
+              <Text style={styles.suggestionText} numberOfLines={1}>
+                Use {suggestion}
+              </Text>
+              <MaterialIcons name="north-west" size={18} color={colors.secondary} />
+            </Pressable>
+          ))}
 
         {preview &&
           (preview.missing.length > 0 ? (
